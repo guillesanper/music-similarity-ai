@@ -169,6 +169,102 @@ most-voted clip takes on average 70.7\,\% of the votes of its row
 the published archive and cannot be extracted by any representation; none of
 them appears in a constraint.
 
+\section{Training on the human judgements}
+\label{sec:human-training-protocol}
+
+A model trained on the MagnaTagATune constraints cannot be scored on the
+constraints it learned from. With only 860 of them, holding out a fixed test
+set would leave too little to train on, so \texttt{human\_siamese}
+(Section \ref{sec:genre-vs-human-methods}) is evaluated by cross-validation,
+and every choice that could favour the test constraints is made without them.
+All the rules below were fixed before any result was seen.
+
+\paragraph{Folds by connected component.} Many triplets share clips, so
+splitting the constraints at random, or even by triplet, would put a clip in
+training and in test at once. The unit of the split is therefore the connected
+component of the graph whose nodes are clips and whose edges join the clips of
+a constraint: 319 components, the largest of 7 clips
+(\texttt{musicsim/datasets/mtt\_folds.py}). Whole components are assigned to
+10 folds, as in Wolff et al.\ \cite{Wolff2012}, balancing the number of
+constraints. The supervisor warned that components can snowball into one giant
+component that makes ten independent and balanced folds impossible, in which
+case the number of folds has to be lowered. The criterion was fixed in advance,
+no fold more than 10\,\% away from the mean size (86 constraints), and a split
+that misses it is an error rather than a silent reassignment. With 10 folds it
+holds: every fold has 85 to 87 constraints and 97 to 100 clips, for each of
+the three seeds, so the number of folds was not lowered.
+
+\paragraph{Out-of-fold predictions.} Each of the 993 constrained clips belongs
+to exactly one component and therefore to exactly one test fold, and so do the
+three clips of each constraint. Every clip is embedded by the model of its own
+fold, which never saw it, and every constraint is judged by a single model
+that saw none of its clips. The result is one matrix of out-of-fold vectors for
+the 993 clips, which the agreement evaluator of Section
+\ref{sec:triplet-protocol} scores without any change, with its bootstrap over
+triplets and its paired differences against \texttt{mert}, \texttt{mfcc} and
+\texttt{siamese\_emb}.
+
+\paragraph{Nested selection.} Inside the training constraints of each outer
+fold, a second split, again by components and balanced in the same way, into 9
+inner folds; inner fold 0 is held out for early stopping and for choosing the
+grid point, and the other eight are trained on. Early stopping and the choice
+between the twelve grid points both use the unweighted agreement on that inner
+fold, ties going to the first point in grid order. The model of the outer fold
+is the one of the winning point at its best epoch, not retrained on the whole
+training side, so the model kept is the one that was validated. The outer test
+fold takes no part in any of this, and its clips are not even passed to the
+network during training.
+
+\paragraph{Overfitting.} For every outer fold, seed and variant, three
+agreements are reported side by side: on the inner training constraints at the
+chosen epoch, on the inner validation fold, and out of fold. The difference
+between the first and the third is the \emph{overfitting gap}; the difference
+between the second and the third is the \emph{optimism} of the inner
+selection, which estimates how much choosing the best point on one inner fold
+overstates what the model achieves on unseen constraints
+(\texttt{musicsim/evaluation/overfitting.py}).
+
+\paragraph{Family A: a final model.} To evaluate the model trained on human
+judgements on FMA, each seed trains one final model on all the constraints. Its
+grid point is the one with the best inner agreement averaged over the ten folds
+of the same seed. It is trained on nine folds of a fresh split of the 860
+constraints (773 of them) and stopped early on the tenth (87), as the fold
+models are never retrained on their inner fold. That model has seen the
+constraints, so it is never scored on them: family B always uses the
+out-of-fold vectors.
+
+\paragraph{Pairs and correction.} Five pairs are declared for each seed, the
+same seed on both sides: the MLP head trained on human judgements against
+\texttt{mert}, \texttt{siamese\_emb} against \texttt{mert}, the MLP head
+against \texttt{siamese\_emb}, and the linear map against \texttt{mert} and
+against \texttt{siamese\_emb}. The linear map is inside the correction so that
+the ``human'' variant does not have to be picked after the results. In family
+B, Holm's correction runs over the unweighted variant of the 15 pairs, with
+10\,000 resamples; in family A, over the 45 rows of the 15 pairs and the three
+headline metrics, with the paired bootstrap over artists of Section
+\ref{sec:uncertainty} and 10\,000 resamples. Both corrections are provisional,
+like every other in this report.
+
+\paragraph{Limitations.} Five of them bound the reading.
+(1)~\emph{The interval of an out-of-fold score} comes from resampling triplets
+and treats the ten fold models as fixed. It does not include the variability
+between models trained on different folds, which is why the spread across folds
+and across seeds is reported next to it. (2)~\emph{Domain}: FMA and
+MagnaTagATune differ in their music (eight popular genres against a catalogue
+that leans towards classical, new age and electronic music) and in their audio
+(nothing above 8\,kHz in MagnaTagATune, clips of 29 seconds). As the supervisor
+pointed out, a model trained on one corpus may do worse on the other because
+of the domain rather than because its training signal is worse. No experiment
+here separates the two, so the cross readings (the genre model on
+MagnaTagATune, the human model on FMA) are stated as limited by it.
+(3)~\emph{Circularity}: in family A, \texttt{siamese\_emb} is trained with
+genre and scored against genre, so part of what that table measures for it is
+how well it learned its own labels. (4)~\emph{Power}: about $\pm 4$ points on a
+paired difference in family B (Section \ref{sec:triplet-protocol}), stated
+before the result; a difference of 2 points cannot be detected.
+(5)~\emph{The validation curves start at epoch 1}, after one pass over the
+training constraints, so they do not show the agreement of the untrained head.
+
 \section{Probing}
 \label{sec:probing-protocol}
 

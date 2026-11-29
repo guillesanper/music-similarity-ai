@@ -362,6 +362,83 @@ resamples). Seeds 1 and 2 of `random` also stay at chance; their intervals are
 in `metrics/triplets.csv` and in the report, section 6.6, which also discusses the limits of this
 evaluation (8 kHz bandwidth, domain, ±3–5 points of power).
 
+#### Genre vs. human judgements
+
+e12 trains the same head over MERT's layer 6 (768 → 512 → 128, 459 904
+parameters) on two signals: FMA genres (`siamese_emb`) and MagnaTagATune's 860
+human similarity constraints (`human_siamese`), the latter also as a linear
+768 → 128 map (98 432 parameters). On MagnaTagATune, `human_siamese` is scored
+**out of fold**. The constraints are split into 10 folds of whole connected
+components of clips (85–87 constraints each), so every constraint is judged by
+a model that saw none of its clips, and model selection is nested on an inner
+fold. On FMA it is a final model trained on the constraints. Seeds 0–2
+everywhere. Runs at commit `835d54a`, clean tree: `e12_genre_vs_human_mtt`
+`20261128-120731_1a12a2b1`, `e12_genre_vs_human_fma` `20261128-120759_76c1a8bf`
+and `e12_overfitting` `20261128-121118_84a228e6`.
+
+Family B, share of the 860 constraints satisfied (unweighted, 95 % intervals
+by bootstrap over the 337 triplets, 10 000 resamples). `mert` scores
+0.679 [0.643, 0.714] and `mfcc` 0.656 [0.622, 0.689]:
+
+| Representation | Seed 0 | Seed 1 | Seed 2 |
+|---|---|---|---|
+| `human_siamese` (MLP head) | 0.719 [0.684, 0.752] | 0.728 [0.692, 0.761] | 0.727 [0.694, 0.758] |
+| `human_siamese` (linear map) | 0.705 [0.670, 0.739] | 0.697 [0.663, 0.730] | 0.684 [0.649, 0.717] |
+| `siamese_emb` (genre) | 0.676 [0.641, 0.709] | 0.686 [0.652, 0.719] | 0.676 [0.641, 0.708] |
+
+The MLP head trained on human judgements is ahead of `mert` by +4.0 to +4.9
+points and of `siamese_emb` by +4.2 to +5.1, and every one of those intervals
+excludes zero before correction. **None of the 15 declared differences
+survives Holm**, though: the smallest corrected p is 0.117, and the effect is
+about the ±4 points this corpus can resolve. The genre head ties with `mert`
+(−0.3 to +0.7 points). The MLP head falls inside the 69.5–75.6 % that Wolff et
+al. (2012) report for metrics learned on these constraints, and the linear map
+sits at the edge of that range.
+
+Family A on `fma_test` (dedup, 95 % intervals by bootstrap over artists). This
+family is **circular for `siamese_emb`**, which is trained with the genre
+labels it is scored against. `mert` scores R@10 0.059 [0.050, 0.065], MAP
+0.361 [0.297, 0.414] and nDCG@10 0.609 [0.522, 0.674]:
+
+| Representation | Seed | R@10 | MAP | nDCG@10 |
+|---|---|---|---|---|
+| `siamese_emb` | 0 | 0.058 [0.051, 0.065] | 0.451 [0.387, 0.527] | 0.590 [0.522, 0.656] |
+| | 1 | 0.059 [0.052, 0.065] | 0.442 [0.383, 0.512] | 0.602 [0.532, 0.665] |
+| | 2 | 0.057 [0.051, 0.064] | 0.436 [0.375, 0.513] | 0.588 [0.522, 0.653] |
+| `human_siamese` (MLP) | 0 | 0.049 [0.041, 0.055] | 0.296 [0.263, 0.323] | 0.502 [0.431, 0.560] |
+| | 1 | 0.043 [0.037, 0.048] | 0.265 [0.239, 0.287] | 0.454 [0.394, 0.509] |
+| | 2 | 0.043 [0.036, 0.048] | 0.251 [0.223, 0.273] | 0.444 [0.381, 0.499] |
+| `human_siamese` (linear) | 0 | 0.050 [0.043, 0.057] | 0.303 [0.261, 0.340] | 0.529 [0.454, 0.590] |
+| | 1 | 0.048 [0.041, 0.054] | 0.284 [0.247, 0.321] | 0.504 [0.435, 0.560] |
+| | 2 | 0.051 [0.044, 0.058] | 0.305 [0.265, 0.339] | 0.534 [0.464, 0.597] |
+
+The paired differences use `musicsim.evaluation.deltas.paired_deltas` on the
+run's `metrics/per_query.csv`, with 10 000 resamples and Holm over all 45 rows,
+since the runner does not write them yet. `siamese_emb` ties with `mert` on
+R@10 and nDCG@10 and beats it on MAP by +0.075 to +0.090, significant for every
+seed. Both human-trained variants fall below `mert` and below `siamese_emb` on
+every metric and seed, all significant. Each head helps, at most, on the
+criterion it was trained for. This evaluation cannot separate how much of
+either cross result comes from the training signal and how much from the
+change of corpus (other music, nothing above 8 kHz in MagnaTagATune).
+
+Overfitting (`metrics/overfitting_summary.csv` of the `e12_overfitting` run),
+mean over 10 folds × 3 seeds, with the range over folds:
+
+| Variant | Training | Inner fold | Out of fold | Gap (training − out of fold) |
+|---|---|---|---|---|
+| MLP head | 0.977 [0.910, 1.000] | 0.771 [0.644, 0.862] | 0.724 [0.635, 0.849] | 0.253 [0.061, 0.347] |
+| Linear map | 0.968 [0.818, 1.000] | 0.756 [0.609, 0.816] | 0.695 [0.593, 0.814] | 0.273 [0.094, 0.397] |
+
+Both variants memorise their training constraints, and the agreement on the
+inner validation fold is already at its level after the first epoch. The
+linear map does not avoid overfitting. It is about 3 points below the MLP head
+out of fold, which is within the ±4 points this corpus can resolve. The
+validation curves are in `report/figures/generated/validation_curves.pdf`; the
+report discusses the limits of this comparison in its evaluation protocol and
+results chapters.
+
+
 #### The MERT cache is not distributed
 
 The 13-layer caches are not published, neither in this repository nor as a
@@ -423,7 +500,8 @@ acceptance criterion and adds its draft of the corresponding report section.
 | **S2 Graphs** | Graph variants and robustness, similarity measures, fuzzy graphs and memberships | pending |
 | **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | **done** — download and index of the 25 863 clips, the 860 constraints reproducing Wolff et al. 2012 exactly, agreement evaluator and e04 with `mert`, `mfcc` and `random`; results in [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune). Tag-based relevance on MTT is still pending |
 | **S2 Graphs** | Classical classification and probing | pending |
-| **S3 Siamese** | Siamese (spectrogram, embedding, descriptors), triplet and CNN | pending |
+| **S3 Siamese** | Siamese head over MERT trained on genre (`siamese_emb`) and on MagnaTagATune's human judgements (`human_siamese`, out of fold), e12 in both families, overfitting gap and validation curves | **done** — results in [Genre vs. human judgements](#genre-vs-human-judgements) |
+| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | pending |
 | **S4 Comparison** | Paired model comparison, export, final writing | pending |
 | **S5 Extension** | Graph neural network for link prediction | deferred until S4 is reproducible |
 

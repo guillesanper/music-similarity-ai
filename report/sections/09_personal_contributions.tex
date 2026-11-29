@@ -83,6 +83,44 @@ have selected on the evaluation. The outcome, reported in Section
 figure and that \texttt{mert}'s lead over it, clear on genre, is small and not
 significant on human judgements.
 
+\subsection{A head trained on human judgements}
+
+The supervisor asked whether a network trained to retrieve genres also agrees
+with human similarity, or whether it has to learn from the human judgements
+themselves. I answered it by training the same head on MERT twice, once with
+each signal, and evaluating both under both ground truths. The genre head is
+\texttt{siamese\_emb} (\texttt{musicsim/\allowbreak extractors/\allowbreak vector\_siamese.py}),
+whose margin and learning rate I chose on FMA validation and then trained with
+three seeds. The human head is new. With 860 constraints a fixed test split
+would leave almost nothing to train on, so I built the cross-validation around
+one problem: triplets share clips, and splitting by constraint or by triplet
+would let a clip be trained on and tested on at once. The folds of
+\texttt{musicsim/\allowbreak datasets/\allowbreak mtt\_folds.py} therefore assign whole connected
+components of clips and check a balance criterion fixed in advance, which ten
+folds meet, so the number of folds the supervisor allowed me to lower stayed
+at ten. \texttt{musicsim/\allowbreak training/\allowbreak constraints.py} trains the model of each
+fold with the triplet loss on the constraints and a nested selection on an
+inner fold, and \texttt{musicsim/\allowbreak extractors/\allowbreak human\_siamese.py} embeds every
+clip with the model that never saw it, so the agreement evaluator I had
+written for e04 scores the result without any change. Experiment e12
+(\texttt{configs/\allowbreak experiments/\allowbreak e12\_genre\_vs\_human\_mtt.yaml} and
+\texttt{e12\_genre\_vs\_human\_fma.yaml}) runs both families.
+
+Two problems came up on the way. The first was that loading MERT switches
+gradients off for the whole Python process, which silently broke any training
+that ran after it in the same process; I worked around it by training each
+model in a process of its own, and the fix is still pending. The second was the
+supervisor's warning about overfitting. I added a linear variant of the head,
+the reference of the learned metrics of Wolff et al.\ \cite{Wolff2012}, and
+wrote \texttt{musicsim/\allowbreak evaluation/\allowbreak overfitting.py}, which reads the
+training curves of every fold back from the checkpoints and reports the gap
+between training and out-of-fold agreement, together with the validation
+curves of Figure \ref{fig:validation-curves}. The outcome, in Section
+\ref{sec:results-genre-vs-human}, is that the human head is the
+representation that agrees most with people, but by a margin this corpus
+cannot certify after correction, that both variants memorise their training
+constraints, and that the linear map does not avoid it.
+
 \section{\todo{Student 2 name} --- Graph construction, fuzzy techniques and results analysis}
 \label{sec:contribution-second}
 
