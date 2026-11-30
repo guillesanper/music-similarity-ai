@@ -1,13 +1,20 @@
 """A siamese MLP head trained on top of another extractor's cached vectors.
 
 This extractor does not look at audio. Its input is the cached feature matrix of
-another extractor (``extractor.input.extractor``, MERT's titular layer for
-``siamese_emb``), and its output is the 128-dimensional embedding of an
-:class:`~musicsim.training.models.MlpHead` trained with the contrastive loss
-(``Hadsell2006``) to bring same-genre tracks by different artists together. It
-therefore works on the whole index at once (:meth:`VectorSiameseExtractor.extract_all`)
-rather than item by item, and :meth:`~VectorSiameseExtractor.extract_one` refuses
-to run.
+another extractor (``extractor.input.extractor``), and its output is the
+128-dimensional embedding of an :class:`~musicsim.training.models.MlpHead`
+trained with the contrastive loss (``Hadsell2006``) to bring same-genre tracks by
+different artists together. It therefore works on the whole index at once
+(:meth:`VectorSiameseExtractor.extract_all`) rather than item by item, and
+:meth:`~VectorSiameseExtractor.extract_one` refuses to run.
+
+**Two names, one class.** The same class is registered twice, once per input, so
+that each has its own configuration file, feature cache and checkpoints (their
+directories carry the name): ``siamese_emb`` learns on MERT's titular layer (768
+dimensions) and ``siamese_desc`` on the classical descriptors of ``acoustic``
+(141 dimensions). Both use the same head and training, so the pair isolates what
+the input contributes; only margin and learning rate are chosen on validation
+for each one.
 
 **Input.** The input extractor's configuration is the experiment's own with the
 ``extractor`` section swapped for ``configs/extractors/<input>.yaml`` and
@@ -15,9 +22,9 @@ to run.
 (:func:`musicsim.representations.spec_config`), and its features are computed or
 reused through :func:`musicsim.experiments.extract_stage`, so a MERT cache that
 already exists is read, never recomputed. The overrides pin the settings the head
-was designed for (``mert_layer: 6``, the titular layer chosen on validation): they
-are part of this extractor's own section, so changing them changes both its
-feature cache and its checkpoint. Items the input extractor failed on are
+was designed for (for ``siamese_emb``, ``mert_layer: 6``, the titular layer chosen
+on validation): they are part of this extractor's own section, so changing them
+changes both its feature cache and its checkpoint. Items the input extractor failed on are
 recorded as failures here as well.
 
 **Standardisation on training.** Each input dimension is centred and scaled by
@@ -251,6 +258,7 @@ class VectorContrastiveTask:
 
 
 # --- the extractor -----------------------------------------------------------------
+@register_extractor("siamese_desc")
 @register_extractor("siamese_emb")
 class VectorSiameseExtractor(Extractor):
     """Trains (once per configuration) and applies a siamese head over cached vectors."""

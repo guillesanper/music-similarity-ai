@@ -1,4 +1,4 @@
-"""Tests for the siamese head over cached vectors (the ``siamese_emb`` extractor).
+"""Tests for the siamese head over cached vectors (``siamese_emb`` and ``siamese_desc``).
 
 The input extractor is ``random`` (16 normal numbers per item, no audio), so the
 whole path runs for real: input features through ``extract_stage``,
@@ -7,8 +7,9 @@ and projection. The toy dataset has 64 training tracks (4 genres x 16, 4 tracks
 per artist), so one PxK batch of 4 x 16 is the whole training split and an epoch
 is one step, plus 24 validation and 8 test tracks. The training corpus
 (``TRAINING_CORPUS``) is pointed at that toy dataset for every test; a second toy
-corpus without genres stands for MagnaTagATune. Skipped as a whole without the
-optional deep-learning extra.
+corpus without genres stands for MagnaTagATune. The last tests read the real
+configuration files of the two names. Skipped as a whole without the optional
+deep-learning extra.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from musicsim import paths  # noqa: E402 (after the torch skip)
-from musicsim.config import Config  # noqa: E402
+from musicsim.config import Config, load_config  # noqa: E402
 from musicsim.embeddings import features_cache_dir  # noqa: E402
 from musicsim.experiments import extract_stage  # noqa: E402
 from musicsim.extractors import vector_siamese  # noqa: E402
@@ -38,7 +39,7 @@ from musicsim.extractors.vector_siamese import (  # noqa: E402
 )
 from musicsim.registry import EXTRACTORS, load_plugins  # noqa: E402
 from musicsim.training import train as train_module  # noqa: E402
-from musicsim.training.models import MlpHead  # noqa: E402
+from musicsim.training.models import MlpHead, count_parameters  # noqa: E402
 from musicsim.training.train import BEST_CHECKPOINT, CURVE_FILE  # noqa: E402
 
 SEED = 7
@@ -123,7 +124,9 @@ def _expected_other(config: Config, fit_rows: np.ndarray) -> np.ndarray:
         return head(torch.from_numpy(features)).numpy()
 
 
-def _config(*, seed: int = SEED, input_dim: int = D_IN, **training: object) -> Config:
+def _config(
+    *, name: str = "siamese_emb", seed: int = SEED, input_dim: int = D_IN, **training: object
+) -> Config:
     settings = {
         "margin": 0.5,
         "lr": 1e-2,
@@ -140,7 +143,7 @@ def _config(*, seed: int = SEED, input_dim: int = D_IN, **training: object) -> C
             "dataset": {"directory": DATASET},
             "runtime": {"n_jobs": 1, "progress": False, "cache": True},
             "extractor": {
-                "name": "siamese_emb",
+                "name": name,
                 "input": {"extractor": "random", "overrides": {"dim": input_dim}},
                 "hidden": [HIDDEN],
                 "dropout": 0.0,
@@ -200,9 +203,10 @@ def _summary(extractor: VectorSiameseExtractor) -> dict:
 
 
 # --- registration and pipeline ------------------------------------------------------
-def test_is_registered_as_siamese_emb() -> None:
+@pytest.mark.parametrize("name", ["siamese_emb", "siamese_desc"])
+def test_is_registered_under_both_names(name: str) -> None:
     load_plugins()
-    assert EXTRACTORS.get("siamese_emb") is VectorSiameseExtractor
+    assert EXTRACTORS.get(name) is VectorSiameseExtractor
 
 
 def test_extract_stage_caches_one_unit_vector_per_item(index) -> None:
@@ -534,3 +538,69 @@ def test_task_embeds_the_validation_items_in_order() -> None:
 def test_task_rejects_labels_not_aligned_with_the_features() -> None:
     with pytest.raises(ValueError, match="aligned with the 64 training items"):
         _task(n_labels=N_TRAINING - 1)
+
+
+# --- the two configured heads ---------------------------------------------------------
+#: The real configuration files.
+CONFIGS = paths.REPO_ROOT / "configs"
+
+#: Width of the acoustic descriptors, siamese_desc's input.
+ACOUSTIC_DIM = 141
+
+#: Keys of the training section each head selects on validation; every other key
+#: of the extractor section is shared.
+SELECTED_KEYS = ("margin", "lr")
+
+
+def _experiment(tmp_path, extractor: str) -> Config:
+    """``base`` + FMA small + ``configs/extractors/<extractor>.yaml``, as an experiment would."""
+    path = tmp_path / f"{extractor}_experiment.yaml"
+    defaults = [
+        CONFIGS / "base.yaml",
+        CONFIGS / "datasets" / "fma_small.yaml",
+        CONFIGS / "extractors" / f"{extractor}.yaml",
+    ]
+    lines = ["defaults:", *(f"  - {default.as_posix()}" for default in defaults)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return load_config(path)
+
+
+def test_each_name_has_its_own_checkpoints_and_feature_cache() -> None:
+    emb = VectorSiameseExtractor(_config())
+    desc = VectorSiameseExtractor(_config(name="siamese_desc"))
+
+    assert re.fullmatch(r"siamese_desc-[0-9a-f]{8}", desc.checkpoint_dir().name)
+    assert desc.checkpoint_dir() != emb.checkpoint_dir()
+    assert features_cache_dir(desc.config).name.startswith("features-siamese_desc-")
+
+
+def test_siamese_desc_reads_the_cache_an_acoustic_run_writes(isolated_roots, tmp_path) -> None:
+    desc = VectorSiameseExtractor(_experiment(tmp_path, "siamese_desc"))
+
+    input_config = desc.input_config()
+    assert input_config.require("extractor.name") == "acoustic"
+    assert input_config.require("extractor.dim") == ACOUSTIC_DIM
+    assert features_cache_dir(input_config) == features_cache_dir(_experiment(tmp_path, "acoustic"))
+
+
+def test_siamese_desc_has_the_head_and_training_of_siamese_emb(tmp_path) -> None:
+    desc = _experiment(tmp_path, "siamese_desc").to_dict()["extractor"]
+    emb = _experiment(tmp_path, "siamese_emb").to_dict()["extractor"]
+
+    assert (desc["name"], desc["input"]) == ("siamese_desc", {"extractor": "acoustic"})
+    for section in (desc, emb):
+        del section["name"], section["input"]
+        for key in SELECTED_KEYS:
+            del section["training"][key]
+    assert desc == emb
+
+
+def test_siamese_desc_head_has_the_expected_parameters(tmp_path) -> None:
+    config = _experiment(tmp_path, "siamese_desc")
+    hidden = config.require("extractor.hidden")[0]
+    dim = config.require("extractor.dim")
+    model = VectorSiameseExtractor(config)._build_model(ACOUSTIC_DIM)
+
+    # By hand: Linear(141->512, no bias), BatchNorm(512) scale and shift, Linear(512->128).
+    assert (hidden, dim) == (512, 128)
+    assert count_parameters(model) == 141 * 512 + 2 * 512 + 512 * 128 + 128
