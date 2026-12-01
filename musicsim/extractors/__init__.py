@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from musicsim.extractors import (  # noqa: F401
     acoustic,
+    cnn,
     human_siamese,
     mert,
+    metric_learning,
     mfcc,
     random,
     vector_siamese,
