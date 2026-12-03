@@ -198,6 +198,7 @@ musicsim show configs/experiments/e01_mfcc_baseline.yaml     # resolve it, run n
 | **e02** PCA ablation | Does reducing MFCC's 80 dimensions cost retrieval quality? | same `metrics/` files, one run per `-o embedding.pca.n_components=` override (16, 32, 48) |
 | **e03** Graph structure | Do different representations induce kNN graphs with different structure? | `metrics/structure.csv` (k-occurrence skewness, antihub and hub fractions, reciprocity, clustering, components, genre homophily), `metrics/hubness.csv` (k-occurrence per item), and the kNN graph of every representation under `graphs/<representation>/<gallery>/knn<k>/`; `mfcc`, its PCA reductions (16–64) and three `random` seeds on `fma_test` (`fma_all` with `-o evaluation.structure.galleries=[fma_all]`), near-duplicates collapsed |
 | **e04** Human triplets | Do the representations agree with people's odd-one-out judgements on MagnaTagATune? | `metrics/triplets.csv` (share of the 860 similarity constraints satisfied, unweighted, vote-weighted and with margin ≥ 2, 95 % intervals clustered by triplet), `metrics/triplets_per_constraint.csv` (hit of every constraint), `metrics/triplets_deltas.csv` (paired differences, provisional Holm on the unweighted variant); `mert` (layer 6, chosen on FMA validation), `mfcc` and three `random` seeds |
+| **e08** Model comparison | Do models trained for genre retrieval beat the untrained representations on `fma_test`, and which training does best? | `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test`; seeds 0–2 of `siamese_emb`, `siamese_desc`, `siamese_mel`, `triplet_mel` and `cnn` against `mert` (main), `mfcc`, `acoustic` and three `random` seeds ([Model comparison](#model-comparison)) |
 | **e12** Genre vs. human judgements | Does a head trained for genre retrieval (`siamese_emb`, FMA) also agree with human similarity, or must it learn from the human judgements (`human_siamese`, MagnaTagATune)? | Two runs over the same representations: `e12_genre_vs_human_mtt.yaml` writes e04's three `triplets*.csv` files (family B, out-of-fold vectors for `human_siamese`, 15 paired differences with Holm, 10 000 resamples), and `e12_genre_vs_human_fma.yaml` writes `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test` (family A, `human_siamese` as its final model). Representations: `mert`, `mfcc`, and seeds 0–2 of `random`, `siamese_emb`, `human_siamese` (MLP head) and `human_siamese` with `extractor.hidden: []` (linear map) |
 
 e12 trains `human_siamese` the first time it runs. Loading MERT switches
@@ -227,8 +228,8 @@ python -m musicsim.evaluation.overfitting --run outputs/runs/e12_genre_vs_human_
 ```
 
 Later phases add one row each: classical
-classification, graph variants, robustness, model comparison, fuzzy modelling
-and graph neural link prediction.
+classification, graph variants, robustness, fuzzy modelling and graph neural
+link prediction.
 
 Retrieval evaluates two galleries, both restricted to the items every
 representation being compared has in common (`retrieval.gallery` in
@@ -438,6 +439,52 @@ validation curves are in `report/figures/generated/validation_curves.pdf`; the
 report discusses the limits of this comparison in its evaluation protocol and
 results chapters.
 
+#### Model comparison
+
+e08 (`configs/experiments/e08_model_comparison.yaml`) scores five trained
+models on `fma_test`, seeds 0–2 each, against `mert`, `mfcc`, `acoustic` and
+three `random` seeds. Two of them are heads over cached vectors: `siamese_emb`
+(MERT's layer 6) and `siamese_desc` (the 141 acoustic descriptors). The other
+three, `siamese_mel` (contrastive), `triplet_mel` (triplet) and `cnn` (genre
+classifier, embedding taken below the classifier), are the same convolutional
+backbone over log-mel spectrograms and differ only in the loss. Every trained
+model is fitted on the genre labels it is then scored against, so this family
+is circular for all of them.
+
+The margin and learning rate of the two heads were chosen on validation
+Recall@10 when they were added. Those of the spectrogram models are chosen on
+the same criterion before e08 runs, with seed 0, over a 2 × 2 grid:
+
+| Model | Grid |
+|---|---|
+| `siamese_mel` | margin {0.25, 0.5} × lr {1e-3, 1e-4} |
+| `triplet_mel` | margin {0.1, 0.2} × lr {1e-3, 1e-4} |
+| `cnn` | weight decay {1e-4, 1e-3} × lr {1e-3, 1e-4} |
+
+Each grid point is one training, in a process of its own. Recall@10 on
+`fma_validation` at the best epoch is `best_recall_at_10` in
+`outputs/checkpoints/<model>-<hash8>/training.json`. The winning values go into
+`configs/extractors/<model>.yaml`, and its seed-0 checkpoint is the seed-0 model
+of e08. Values on the command line are parsed as YAML, so write `1.0e-4`, not
+`1e-4`, which YAML reads as a string:
+
+```bash
+# one grid point; the arguments after the model name are dotted overrides
+python -c "import sys, yaml; from musicsim.config import load_config; from musicsim.experiments import extract_stage; from musicsim.representations import RepresentationSpec, spec_config; extract_stage(spec_config(load_config(sys.argv[1]), RepresentationSpec(sys.argv[2], sys.argv[2], dict((k, yaml.safe_load(v)) for k, v in (a.split('=', 1) for a in sys.argv[3:])))))" configs/experiments/e08_model_comparison.yaml siamese_mel seed=0 extractor.training.margin=0.25 extractor.training.lr=1.0e-4
+```
+
+Training needs a GPU in practice: one full training of a spectrogram model
+takes about 25 hours on a CPU (about 15 minutes per epoch, at most 100 epochs).
+After the grid, every trained label of e08 (`<model>_s{0,1,2}`) is trained the
+same way as in e12, with the one-line command of
+[Running experiments](#running-experiments), and then:
+
+```bash
+musicsim run configs/experiments/e08_model_comparison.yaml
+```
+
+The results are pending.
+
 
 #### The MERT cache is not distributed
 
@@ -501,7 +548,7 @@ acceptance criterion and adds its draft of the corresponding report section.
 | **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | **done** — download and index of the 25 863 clips, the 860 constraints reproducing Wolff et al. 2012 exactly, agreement evaluator and e04 with `mert`, `mfcc` and `random`; results in [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune). Tag-based relevance on MTT is still pending |
 | **S2 Graphs** | Classical classification and probing | pending |
 | **S3 Siamese** | Siamese head over MERT trained on genre (`siamese_emb`) and on MagnaTagATune's human judgements (`human_siamese`, out of fold), e12 in both families, overfitting gap and validation curves | **done** — results in [Genre vs. human judgements](#genre-vs-human-judgements) |
-| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | pending |
+| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn` and the e08 configuration ([Model comparison](#model-comparison)). Missing: the validation grid of the spectrogram models and the trainings for seeds 0–2, on a GPU |
 | **S4 Comparison** | Paired model comparison, export, final writing | pending |
 | **S5 Extension** | Graph neural network for link prediction | deferred until S4 is reproducible |
 
