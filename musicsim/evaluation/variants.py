@@ -39,6 +39,9 @@ Three files come out under ``metrics/``:
     conclusion is robust if the sign of a delta is the same for every variant.
     :func:`sign_consistency` summarises exactly that and the evaluator logs it.
 
+The same matrix is drawn, one figure per gallery with at least one comparison,
+as ``figures/sign_matrix_<gallery>`` (:func:`musicsim.plotting.plot_sign_matrix`).
+
 Mutual proximity is cubic in the number of nodes, so the evaluator refuses a
 gallery larger than ``evaluation.variants.mutual_proximity_max_nodes`` (default
 2000) instead of running for hours. Only the test gallery (800 items) is meant
@@ -68,6 +71,7 @@ from musicsim.evaluation.retrieval import DEFAULT_KS
 from musicsim.graphs.base import Graph, build_graph
 from musicsim.graphs.duplicates import duplicate_groups, near_duplicate_pairs
 from musicsim.graphs.gallery import gallery_nodes
+from musicsim.plotting import plot_sign_matrix, save_figure
 from musicsim.registry import register_evaluator
 from musicsim.relevance.base import label_codes
 from musicsim.representations import load_aligned_representations, stage_representations
@@ -305,6 +309,9 @@ class GraphVariantsEvaluator(Evaluator):
         deltas.to_csv(run.metrics_dir / "variants_deltas.csv", index=False)
 
         self._log_sign_consistency(run, deltas)
+        # A single representation leaves nothing to compare, hence no matrix to draw.
+        for gallery_name, frame in deltas.groupby("gallery", sort=False):
+            save_figure(plot_sign_matrix(frame), run.figures_dir / f"sign_matrix_{gallery_name}")
 
     @staticmethod
     def _log_sign_consistency(run: RunLog, deltas: pd.DataFrame) -> None:

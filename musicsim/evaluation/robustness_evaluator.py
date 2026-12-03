@@ -39,6 +39,14 @@ Outputs under ``metrics/``
     with the per-query ``jaccard@10``, ``R@10``, ``MAP``, ``nDCG@10`` and
     ``self_rank`` the summary is built from.
 
+Figures under ``figures/``
+--------------------------
+``robustness_jaccard@10`` and ``robustness_delta_R@10``: one panel per
+perturbation, the metric against the level, one line per representation with
+its interval, and the ``identity`` value as a dashed reference line
+(:func:`musicsim.plotting.plot_robustness_curves`). They are not drawn when the
+only condition is ``identity``.
+
 Retrieval metrics come from :func:`musicsim.evaluation.retrieval.metrics_from_order`
 on the ranking of each perturbed query over the gallery (candidates in the
 query's exclusion group last), so they are the project's R@10, MAP and nDCG@10.
@@ -66,6 +74,7 @@ from musicsim.evaluation.robustness import neighbor_set_jaccard, query_neighbors
 from musicsim.graphs.duplicates import duplicate_groups, near_duplicate_pairs
 from musicsim.graphs.gallery import gallery_nodes
 from musicsim.perturbations import CONDITIONS, perturbed_features
+from musicsim.plotting import plot_robustness_curves, save_figure
 from musicsim.registry import register_evaluator
 from musicsim.representations import (
     load_aligned_representations,
@@ -87,6 +96,7 @@ _SUMMARY_COLUMNS = [
     "ci_high",
 ]  # fmt: skip
 _RAW_METRICS = {("R", _DEPTH): "R@10", ("MAP", 0): "MAP", ("nDCG", _DEPTH): "nDCG@10"}
+_FIGURE_METRICS = ("jaccard@10", "delta_R@10")
 
 
 def parse_conditions(spec: object) -> list[tuple[str, float]]:
@@ -263,9 +273,14 @@ class RobustnessEvaluator(Evaluator):
             per_query, conditions, loaded.index["artist_id"], n_resamples, confidence,
             experiment_seed,
         )  # fmt: skip
-        pd.DataFrame(summary_rows, columns=_SUMMARY_COLUMNS).to_csv(
-            run.metrics_dir / "robustness.csv", index=False
-        )
+        summary = pd.DataFrame(summary_rows, columns=_SUMMARY_COLUMNS)
+        summary.to_csv(run.metrics_dir / "robustness.csv", index=False)
+        if len(conditions) > 1:  # identity alone leaves no panel to draw
+            for metric in _FIGURE_METRICS:
+                save_figure(
+                    plot_robustness_curves(summary, metric),
+                    run.figures_dir / f"robustness_{metric}",
+                )
 
     @staticmethod
     def _interval_row(
