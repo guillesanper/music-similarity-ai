@@ -1,0 +1,132 @@
+# E08 (genre) - Do the models trained for genre retrieval beat the untrained
+# representations on FMA's test split, and which training does best? Part of
+# SQ2 and SQ5. Report: section 06_results.
+#
+# Five trained models against the untrained ones, all scored on family A:
+# same-genre retrieval on fma_test. Two heads over cached vectors, siamese_emb
+# (over MERT's titular layer) and siamese_desc (over the acoustic descriptors).
+# Three models over log-mel spectrograms that share the backbone, input, batches
+# and budget and differ only in the loss: siamese_mel (contrastive), triplet_mel
+# (triplet, semi-hard mining) and cnn (cross-entropy over the eight genres).
+# The untrained references are mert, mfcc, acoustic and random. The genre ground
+# truth is circular for every trained model: each is trained on the genre labels
+# of the training split and scored against the genre labels of the test split
+# (artists it has not seen). A gain over mert therefore measures fit to this
+# taxonomy, not similarity in general (e12 measures the latter on human
+# judgements).
+#
+# Hyperparameters. siamese_emb and siamese_desc keep the margin and learning
+# rate chosen on validation Recall@10 with seed 42 (see their configs). For the
+# three spectrogram models the values in configs/extractors/{siamese_mel,
+# triplet_mel,cnn}.yaml are provisional. They are chosen on fma_validation
+# Recall@10 (the best_recall_at_10 of each checkpoint's training.json), seed 0,
+# over a 2 x 2 grid, and written into those configs before this run:
+#   siamese_mel  margin {0.25, 0.5} x lr {1e-3, 1e-4}
+#   triplet_mel  margin {0.1, 0.2}  x lr {1e-3, 1e-4}
+#   cnn          weight_decay {1e-4, 1e-3} x lr {1e-3, 1e-4}  (cnn has no margin)
+# The contrastive margins are the ones the same grid chose for siamese_emb
+# (0.25) and siamese_desc (0.5). For triplet_mel, 0.1 is FaceNet's 0.2 (Schroff et al. 2015, on
+# squared Euclidean distance between unit vectors, twice the cosine distance)
+# and 0.2 is that value taken literally. The weight-decay axis of cnn is our
+# own choice, so that it gets the same tuning budget as the other two. The grid
+# point that wins with seed 0 is the seed-0 model of this run (same
+# configuration, same checkpoint). Nothing is selected on test.
+#
+# The retrieval evaluator has no paired comparisons yet: the differences against
+# mert are computed from metrics/per_query.csv with
+# musicsim.evaluation.deltas.paired_deltas (bootstrap by artist).
+#
+# Order of execution: every trained representation is trained in a process of
+# its own before this run, because loading MERT switches gradients off for the
+# whole process (README, "Running experiments"). Once the MERT layer cache is in
+# place, this run only reads caches and checkpoints.
+
+defaults:
+  - ../base.yaml
+  - ../datasets/fma_small.yaml
+  - ../extractors/mert.yaml
+
+experiment: e08_model_comparison
+
+# No graph: retrieval finds its own near-duplicates, on the main representation.
+stages: [extract, embed, evaluate]
+
+# The final tables use 10 000 resamples (musicsim.evaluation.bootstrap).
+bootstrap:
+  n_resamples: 10000
+
+# mert is the main representation and the reference of every comparison: the
+# near-duplicates of the gallery are found on it, as in e01_mert_baseline, the
+# same for every seed. Seeds 0, 1 and 2 for every seeded representation. The
+# trained models return unit-norm vectors, and standardising them would change
+# the cosine they were trained on, hence embedding.standardize: false.
+representations:
+  - mert
+  - mfcc
+  - acoustic
+  - label: random_s0
+    extractor: random
+    overrides: {seed: 0}
+  - label: random_s1
+    extractor: random
+    overrides: {seed: 1}
+  - label: random_s2
+    extractor: random
+    overrides: {seed: 2}
+  # Heads over cached vectors.
+  - label: siamese_emb_s0
+    extractor: siamese_emb
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: siamese_emb_s1
+    extractor: siamese_emb
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: siamese_emb_s2
+    extractor: siamese_emb
+    overrides: {seed: 2, embedding.standardize: false}
+  - label: siamese_desc_s0
+    extractor: siamese_desc
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: siamese_desc_s1
+    extractor: siamese_desc
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: siamese_desc_s2
+    extractor: siamese_desc
+    overrides: {seed: 2, embedding.standardize: false}
+  # Models over log-mel spectrograms: one backbone, three losses.
+  - label: siamese_mel_s0
+    extractor: siamese_mel
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: siamese_mel_s1
+    extractor: siamese_mel
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: siamese_mel_s2
+    extractor: siamese_mel
+    overrides: {seed: 2, embedding.standardize: false}
+  - label: triplet_mel_s0
+    extractor: triplet_mel
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: triplet_mel_s1
+    extractor: triplet_mel
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: triplet_mel_s2
+    extractor: triplet_mel
+    overrides: {seed: 2, embedding.standardize: false}
+  - label: cnn_s0
+    extractor: cnn
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: cnn_s1
+    extractor: cnn
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: cnn_s2
+    extractor: cnn
+    overrides: {seed: 2, embedding.standardize: false}
+
+evaluation:
+  retrieval:
+    enabled: true
+    galleries: [fma_test]
+    queries: all
+
+outputs:
+  metrics: [retrieval.csv, retrieval_per_genre.csv, per_query.csv]
+  figures: []

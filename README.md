@@ -34,10 +34,11 @@ steps, no constants to edit. Methodological detail lives in [`docs/`](docs/) and
 in the report under [`report/`](report/), not in this file.
 
 > **Status.** The current milestone is the comparison of MERT against the MFCC
-> baseline on FMA. Both run end to end, and the first MERT results are in
-> [MERT](#mert); they are provisional until the paired comparison with Holm
-> correction and the MagnaTagATune evaluation are done. See [Status](#status)
-> for what runs today and what each stage still waits for.
+> baseline. Both run end to end on FMA and on MagnaTagATune, and the results
+> are in [MERT](#mert) and [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune).
+> MERT is significantly better than MFCC on genre retrieval, and only slightly
+> (not significantly) better on human judgements. See [Status](#status) for
+> what runs today and what each stage still waits for.
 
 ## Contents
 
@@ -162,7 +163,7 @@ the checksums, the licence and the expected layout.
 | Corpus | Instructions | Size | Used for | State |
 |---|---|---|---|---|
 | FMA small | [`datasets/fma/README.md`](datasets/fma/README.md) | ~7.5 GB | Training and evaluation | **done** |
-| MagnaTagATune | [`datasets/mtt/README.md`](datasets/mtt/README.md) | ~3 GB | External evaluation: human triplets, tags | pending |
+| MagnaTagATune | [`datasets/mtt/README.md`](datasets/mtt/README.md) | ~3 GB | External evaluation: human triplets, tags | **done** |
 
 `musicsim index` asserts the counts every later number depends on: **7994**
 usable FMA tracks across 8 genres, with no artist shared between splits. If an
@@ -196,10 +197,39 @@ musicsim show configs/experiments/e01_mfcc_baseline.yaml     # resolve it, run n
 | **e01 (MERT)** MERT baseline | Does MERT's titular layer retrieve same-genre neighbours better than MFCC and chance? | same `metrics/` files, with `mert` as the main representation and `mfcc`/`random` as baselines |
 | **e02** PCA ablation | Does reducing MFCC's 80 dimensions cost retrieval quality? | same `metrics/` files, one run per `-o embedding.pca.n_components=` override (16, 32, 48) |
 | **e03** Graph structure | Do different representations induce kNN graphs with different structure? | `metrics/structure.csv` (k-occurrence skewness, antihub and hub fractions, reciprocity, clustering, components, genre homophily, Louvain NMI against genre, modularity and stability, neighbour-vote accuracy; 95 % intervals on `fma_test`), `metrics/structure_replicates.csv`, `metrics/structure_deltas.csv` (each representation against `mfcc`, paired by artist), `metrics/graph_pairs.csv` (Jaccard@10, edge overlap, k-occurrence Spearman, partition ARI between graphs), `metrics/hubness.csv` (k-occurrence per item), figures in `figures/` (k-occurrence distribution, community sizes, community × genre matrix), and every kNN graph under `graphs/<representation>/<gallery>/knn<k>/` as `neighbors.npz`, `nodes.csv`, `edges.csv` and `graph.graphml`; `mfcc`, its PCA reductions (16–64) and three `random` seeds on `fma_test` with 200 paired 80 %-of-artists subsamples (about 10 min), or on `fma_all` with `-o evaluation.structure.galleries=[fma_all] -o evaluation.structure.subsample.galleries=[]` for point estimates only (about 3 min); near-duplicates collapsed |
+| **e04** Human triplets | Do the representations agree with people's odd-one-out judgements on MagnaTagATune? | `metrics/triplets.csv` (share of the 860 similarity constraints satisfied, unweighted, vote-weighted and with margin ≥ 2, 95 % intervals clustered by triplet), `metrics/triplets_per_constraint.csv` (hit of every constraint), `metrics/triplets_deltas.csv` (paired differences, provisional Holm on the unweighted variant); `mert` (layer 6, chosen on FMA validation), `mfcc` and three `random` seeds |
+| **e08** Model comparison | Do models trained for genre retrieval beat the untrained representations on `fma_test`, and which training does best? | `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test`; seeds 0–2 of `siamese_emb`, `siamese_desc`, `siamese_mel`, `triplet_mel` and `cnn` against `mert` (main), `mfcc`, `acoustic` and three `random` seeds ([Model comparison](#model-comparison)) |
+| **e12** Genre vs. human judgements | Does a head trained for genre retrieval (`siamese_emb`, FMA) also agree with human similarity, or must it learn from the human judgements (`human_siamese`, MagnaTagATune)? | Two runs over the same representations: `e12_genre_vs_human_mtt.yaml` writes e04's three `triplets*.csv` files (family B, out-of-fold vectors for `human_siamese`, 15 paired differences with Holm, 10 000 resamples), and `e12_genre_vs_human_fma.yaml` writes `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test` (family A, `human_siamese` as its final model). Representations: `mert`, `mfcc`, and seeds 0–2 of `random`, `siamese_emb`, `human_siamese` (MLP head) and `human_siamese` with `extractor.hidden: []` (linear map) |
 
-Later phases add one row each: human triplets, classical
-classification, graph variants, robustness, model comparison, fuzzy modelling
-and graph neural link prediction.
+e12 trains `human_siamese` the first time it runs. Loading MERT switches
+gradients off for the whole process, which breaks any training that follows in
+the same process, so train each learned representation in a process of its own
+before the two runs. Once the MERT layer cache is in place, nothing in e12 loads
+MERT again, and both runs then only read checkpoints:
+
+```bash
+# once per label human_{mlp,linear}_s{0,1,2}, each in a new process, first on MTT, then on FMA
+python -c "import sys; from musicsim.config import load_config; from musicsim.experiments import extract_stage; from musicsim.representations import parse_representations, spec_config; c = load_config(sys.argv[1]); extract_stage(spec_config(c, next(s for s in parse_representations(c) if s.label == sys.argv[2])))" configs/experiments/e12_genre_vs_human_mtt.yaml human_mlp_s0
+musicsim run configs/experiments/e12_genre_vs_human_mtt.yaml
+musicsim run configs/experiments/e12_genre_vs_human_fma.yaml
+```
+
+The overfitting of the `human_siamese` heads is read from their checkpoints
+after the MTT run, in a run of its own (`outputs/runs/e12_overfitting/`) that
+leaves the e12 run untouched. It writes `metrics/overfitting_gap.csv`, with the
+agreement on the training constraints, on the inner validation fold and out of
+fold, for every fold, seed and variant. It also writes
+`metrics/overfitting_summary.csv` and `metrics/validation_curves.csv`, and draws
+the validation curves of every fold, MLP head against linear map, in
+`figures/validation_curves.png` and `report/figures/generated/validation_curves.pdf`:
+
+```bash
+python -m musicsim.evaluation.overfitting --run outputs/runs/e12_genre_vs_human_mtt/<timestamp>_<hash>
+```
+
+Later phases add one row each: classical
+classification, graph variants, robustness, fuzzy modelling and graph neural
+link prediction.
 
 Retrieval evaluates two galleries, both restricted to the items every
 representation being compared has in common (`retrieval.gallery` in
@@ -267,7 +297,12 @@ default) is available but should only be switched on after checking that it
 agrees with `float32`. On a single CUDA GPU the full `fma_small` extraction
 (7994 tracks) took **27 minutes**, against roughly 9 hours on the CPU; the
 `gpu`-marked tests (`pytest -m gpu`) check the device path on a machine that
-has one and skip themselves otherwise.
+has one and skip themselves otherwise. The MagnaTagATune cache
+(`outputs/cache/mtt/mert-layers-*`, 25 860 clips; the three mp3 files that are
+empty in the MagnaTagATune archive fail, as they do with `mfcc`) is extracted
+the same way on a GPU and copied over; e04 then reads it on any machine. On an
+NVIDIA GeForce RTX 2070 (8 GB) the 25 863 clips took **54 minutes** (about 8
+clips/s), against roughly 49 hours estimated on the CPU (6.8 s per clip).
 
 e01 (MERT) on `fma_test` (dedup, headline metrics, 95 % intervals by
 bootstrap over artists), from the run of
@@ -279,15 +314,199 @@ bootstrap over artists), from the run of
 | `mfcc` | 0.035 [0.029, 0.040] | 0.240 [0.209, 0.271] | 0.364 [0.299, 0.419] |
 | `random` | 0.013 [0.012, 0.014] | 0.132 [0.130, 0.133] | 0.129 [0.120, 0.137] |
 
-These figures are **provisional**. The intervals belong to each representation
-separately: the paired difference between `mert` and `mfcc`, with the same
-resampled artists for both and Holm correction, is still pending. Relevance is
-`genre_top`, so the table measures similarity by genre labels only; the
-external evaluation against human judgements on MagnaTagATune is also pending.
+The intervals above belong to each representation separately. The paired
+difference `mert` − `mfcc` on the same queries, with the same resampled
+artists for both (10 000 resamples, 202 artists) and Holm correction over the
+three metrics:
+
+| Metric | Δ [95 % CI] | p | p (Holm) |
+|---|---|---|---|
+| R@10 | +0.023 [0.019, 0.028] | 0.0002 | 0.0006 |
+| MAP | +0.121 [0.084, 0.153] | 0.0002 | 0.0006 |
+| nDCG@10 | +0.245 [0.198, 0.288] | 0.0002 | 0.0006 |
+
+All three are significant (0.0002 is the smallest p-value 10 000 resamples can
+give); on `fma_all` they keep the sign and stay significant. The Holm family is
+provisional until every representation of the report is in it. These
+differences come from `musicsim.evaluation.deltas.paired_deltas` applied to the
+run's `metrics/per_query.csv` (`fma_test`, `dedup`, seed 42); the runner does
+not write them on its own yet.
+
+Relevance is `genre_top`, so these tables measure similarity by genre labels
+only; the evaluation against human judgements is in
+[Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune).
 `mfcc`'s nDCG@10 differs from the reference in
 [Running experiments](#running-experiments) in the third decimal because
 near-duplicates are detected on the experiment's main representation, here
 `mert`.
+
+#### Human triplets on MagnaTagATune
+
+e04 on the 860 similarity constraints of MagnaTagATune (share satisfied, 95 %
+intervals by bootstrap over the 337 triplets), from the run of
+`configs/experiments/e04_human_triplets.yaml` at commit `9a455f4`. `mert` keeps
+the layer chosen on FMA validation; nothing is re-selected on the constraints.
+
+| Representation | Unweighted (headline) | Vote-weighted | Margin ≥ 2 |
+|---|---|---|---|
+| `mert` (layer 6) | 0.679 [0.645, 0.714] | 0.771 [0.716, 0.821] | 0.731 [0.691, 0.766] |
+| `mfcc` | 0.656 [0.625, 0.689] | 0.702 [0.635, 0.765] | 0.684 [0.649, 0.724] |
+| `random` (seed 0) | 0.494 [0.454, 0.529] | 0.460 [0.395, 0.525] | 0.497 [0.449, 0.542] |
+
+`mfcc` matches the published figure for an untrained MFCC bag of audio words
+(63.6–64.6 %, Karamanolakis 2016) and beats chance: paired difference over
+`random` seed 0 +0.162 [0.111, 0.215], significant after Holm. `mert` is ahead
+of `mfcc` but **not significantly**: +0.023 [−0.016, 0.062], p = 0.258, the
+same after Holm. On genre (the tables above) the difference is significant on
+every headline metric; on human judgements it is small and not established. The Holm family is provisional (two pairs, 1000
+resamples). Seeds 1 and 2 of `random` also stay at chance; their intervals are
+in `metrics/triplets.csv` and in the report, section 6.6, which also discusses the limits of this
+evaluation (8 kHz bandwidth, domain, ±3–5 points of power).
+
+#### Genre vs. human judgements
+
+e12 trains the same head over MERT's layer 6 (768 → 512 → 128, 459 904
+parameters) on two signals: FMA genres (`siamese_emb`) and MagnaTagATune's 860
+human similarity constraints (`human_siamese`), the latter also as a linear
+768 → 128 map (98 432 parameters). On MagnaTagATune, `human_siamese` is scored
+**out of fold**. The constraints are split into 10 folds of whole connected
+components of clips (85–87 constraints each), so every constraint is judged by
+a model that saw none of its clips, and model selection is nested on an inner
+fold. On FMA it is a final model trained on the constraints. Seeds 0–2
+everywhere. Runs at commit `835d54a`, clean tree: `e12_genre_vs_human_mtt`
+`20261128-120731_1a12a2b1`, `e12_genre_vs_human_fma` `20261128-120759_76c1a8bf`
+and `e12_overfitting` `20261128-121118_84a228e6`.
+
+Family B, share of the 860 constraints satisfied (unweighted, 95 % intervals
+by bootstrap over the 337 triplets, 10 000 resamples). `mert` scores
+0.679 [0.643, 0.714] and `mfcc` 0.656 [0.622, 0.689]:
+
+| Representation | Seed 0 | Seed 1 | Seed 2 |
+|---|---|---|---|
+| `human_siamese` (MLP head) | 0.719 [0.684, 0.752] | 0.728 [0.692, 0.761] | 0.727 [0.694, 0.758] |
+| `human_siamese` (linear map) | 0.705 [0.670, 0.739] | 0.697 [0.663, 0.730] | 0.684 [0.649, 0.717] |
+| `siamese_emb` (genre) | 0.676 [0.641, 0.709] | 0.686 [0.652, 0.719] | 0.676 [0.641, 0.708] |
+
+The MLP head trained on human judgements is ahead of `mert` by +4.0 to +4.9
+points and of `siamese_emb` by +4.2 to +5.1, and every one of those intervals
+excludes zero before correction. **None of the 15 declared differences
+survives Holm**, though: the smallest corrected p is 0.117, and the effect is
+about the ±4 points this corpus can resolve. The genre head ties with `mert`
+(−0.3 to +0.7 points). The MLP head falls inside the 69.5–75.6 % that Wolff et
+al. (2012) report for metrics learned on these constraints, and the linear map
+sits at the edge of that range.
+
+Family A on `fma_test` (dedup, 95 % intervals by bootstrap over artists). This
+family is **circular for `siamese_emb`**, which is trained with the genre
+labels it is scored against. `mert` scores R@10 0.059 [0.050, 0.065], MAP
+0.361 [0.297, 0.414] and nDCG@10 0.609 [0.522, 0.674]:
+
+| Representation | Seed | R@10 | MAP | nDCG@10 |
+|---|---|---|---|---|
+| `siamese_emb` | 0 | 0.058 [0.051, 0.065] | 0.451 [0.387, 0.527] | 0.590 [0.522, 0.656] |
+| | 1 | 0.059 [0.052, 0.065] | 0.442 [0.383, 0.512] | 0.602 [0.532, 0.665] |
+| | 2 | 0.057 [0.051, 0.064] | 0.436 [0.375, 0.513] | 0.588 [0.522, 0.653] |
+| `human_siamese` (MLP) | 0 | 0.049 [0.041, 0.055] | 0.296 [0.263, 0.323] | 0.502 [0.431, 0.560] |
+| | 1 | 0.043 [0.037, 0.048] | 0.265 [0.239, 0.287] | 0.454 [0.394, 0.509] |
+| | 2 | 0.043 [0.036, 0.048] | 0.251 [0.223, 0.273] | 0.444 [0.381, 0.499] |
+| `human_siamese` (linear) | 0 | 0.050 [0.043, 0.057] | 0.303 [0.261, 0.340] | 0.529 [0.454, 0.590] |
+| | 1 | 0.048 [0.041, 0.054] | 0.284 [0.247, 0.321] | 0.504 [0.435, 0.560] |
+| | 2 | 0.051 [0.044, 0.058] | 0.305 [0.265, 0.339] | 0.534 [0.464, 0.597] |
+
+The paired differences use `musicsim.evaluation.deltas.paired_deltas` on the
+run's `metrics/per_query.csv`, with 10 000 resamples and Holm over all 45 rows,
+since the runner does not write them yet. `siamese_emb` ties with `mert` on
+R@10 and nDCG@10 and beats it on MAP by +0.075 to +0.090, significant for every
+seed. Both human-trained variants fall below `mert` and below `siamese_emb` on
+every metric and seed, all significant. Each head helps, at most, on the
+criterion it was trained for. This evaluation cannot separate how much of
+either cross result comes from the training signal and how much from the
+change of corpus (other music, nothing above 8 kHz in MagnaTagATune).
+
+Overfitting (`metrics/overfitting_summary.csv` of the `e12_overfitting` run),
+mean over 10 folds × 3 seeds, with the range over folds:
+
+| Variant | Training | Inner fold | Out of fold | Gap (training − out of fold) |
+|---|---|---|---|---|
+| MLP head | 0.977 [0.910, 1.000] | 0.771 [0.644, 0.862] | 0.724 [0.635, 0.849] | 0.253 [0.061, 0.347] |
+| Linear map | 0.968 [0.818, 1.000] | 0.756 [0.609, 0.816] | 0.695 [0.593, 0.814] | 0.273 [0.094, 0.397] |
+
+Both variants memorise their training constraints, and the agreement on the
+inner validation fold is already at its level after the first epoch. The
+linear map does not avoid overfitting. It is about 3 points below the MLP head
+out of fold, which is within the ±4 points this corpus can resolve. The
+validation curves are in `report/figures/generated/validation_curves.pdf`; the
+report discusses the limits of this comparison in its evaluation protocol and
+results chapters.
+
+#### Model comparison
+
+e08 (`configs/experiments/e08_model_comparison.yaml`) scores five trained
+models on `fma_test`, seeds 0–2 each, against `mert`, `mfcc`, `acoustic` and
+three `random` seeds. Two of them are heads over cached vectors: `siamese_emb`
+(MERT's layer 6) and `siamese_desc` (the 141 acoustic descriptors). The other
+three, `siamese_mel` (contrastive), `triplet_mel` (triplet) and `cnn` (genre
+classifier, embedding taken below the classifier), are the same convolutional
+backbone over log-mel spectrograms and differ only in the loss. Every trained
+model is fitted on the genre labels it is then scored against, so this family
+is circular for all of them.
+
+The margin and learning rate of the two heads were chosen on validation
+Recall@10 when they were added. Those of the spectrogram models are chosen on
+the same criterion before e08 runs, with seed 0, over a 2 × 2 grid:
+
+| Model | Grid |
+|---|---|
+| `siamese_mel` | margin {0.25, 0.5} × lr {1e-3, 1e-4} |
+| `triplet_mel` | margin {0.1, 0.2} × lr {1e-3, 1e-4} |
+| `cnn` | weight decay {1e-4, 1e-3} × lr {1e-3, 1e-4} |
+
+Each grid point is one training, in a process of its own. Recall@10 on
+`fma_validation` at the best epoch is `best_recall_at_10` in
+`outputs/checkpoints/<model>-<hash8>/training.json`. The winning values go into
+`configs/extractors/<model>.yaml`, and its seed-0 checkpoint is the seed-0 model
+of e08. Values on the command line are parsed as YAML, so write `1.0e-4`, not
+`1e-4`, which YAML reads as a string:
+
+```bash
+# one grid point; the arguments after the model name are dotted overrides
+python -c "import sys, yaml; from musicsim.config import load_config; from musicsim.experiments import extract_stage; from musicsim.representations import RepresentationSpec, spec_config; extract_stage(spec_config(load_config(sys.argv[1]), RepresentationSpec(sys.argv[2], sys.argv[2], dict((k, yaml.safe_load(v)) for k, v in (a.split('=', 1) for a in sys.argv[3:])))))" configs/experiments/e08_model_comparison.yaml siamese_mel seed=0 extractor.training.margin=0.25 extractor.training.lr=1.0e-4
+```
+
+Training needs a GPU in practice: one full training of a spectrogram model
+takes about 25 hours on a CPU (about 15 minutes per epoch, at most 100 epochs).
+After the grid, every trained label of e08 (`<model>_s{0,1,2}`) is trained the
+same way as in e12, with the one-line command of
+[Running experiments](#running-experiments), and then:
+
+```bash
+musicsim run configs/experiments/e08_model_comparison.yaml
+```
+
+The results are pending.
+
+
+#### The MERT cache is not distributed
+
+The 13-layer caches are not published, neither in this repository nor as a
+separate download: anyone reproducing the results extracts them. About a third
+of the FMA tracks are under licences that forbid derivatives, and whether a
+vector of averaged MERT activations counts as a derivative is an open legal
+question; MagnaTagATune publishes no licence at all. Against that, the cost of
+extracting is small: 27 minutes for `fma_small` and 54 minutes for
+MagnaTagATune on a GPU, or about 9 hours for `fma_small` on a CPU. The decision
+was taken with the supervisor; [`docs/redistribution.md`](docs/redistribution.md)
+records the licence counts behind it.
+
+`22171214` is the cache key: the hash of the `audio` settings and of the model
+settings that determine the arrays (name, revision, window length, number of
+layers, hidden size). Running `configs/experiments/e01_mert_baseline.yaml`, or
+any experiment that composes the same FMA audio settings and `mert` extractor,
+the extractor finds an existing cache directory with that key and skips the
+extraction, which is what makes copying the directory between one's own
+machines enough. If any of those settings changes, the key changes, the cache
+is ignored and MERT is extracted again. The titular layer, the device and the
+batch settings are not part of the key.
 
 Expensive artefacts are cached under the hash of the configuration that produced
 them, so re-running with unchanged parameters reuses the result. Every run also
@@ -322,13 +541,14 @@ acceptance criterion and adds its draft of the corresponding report section.
 | **S1 Baselines** | Audio, log-mel cache, `mfcc` and `random` extractors, embeddings | **done** |
 | **S1 Baselines** | kNN graph, near-duplicate detection, retrieval metrics (Recall@K, MAP, nDCG@10, P@10) over the `fma_test`/`fma_all` galleries, clustered bootstrap with Holm correction; e01, e02 | **done** |
 | **S1 Baselines** | `mert` extractor (13 layers) and titular layer selection on real FMA validation data | **done** |
-| **S1 Baselines** | e01 (MERT): full `fma_test`/`fma_all` comparison against `mfcc`/`random` | **done** — extracted on a GPU in 27 minutes; provisional results in [MERT](#mert) |
-| **S1 Baselines** | Paired MERT–MFCC difference with Holm correction | pending |
+| **S1 Baselines** | e01 (MERT): full `fma_test`/`fma_all` comparison against `mfcc`/`random` | **done** — extracted on a GPU in 27 minutes; results in [MERT](#mert) |
+| **S1 Baselines** | Paired MERT–MFCC difference with Holm correction | **done** — `musicsim/evaluation/deltas.py`; significant on R@10, MAP and nDCG@10 ([MERT](#mert)). Writing `retrieval_deltas.csv` from `musicsim run` is pending |
 | **S2 Graphs** | Structure and hubness of the kNN graph (`structure` evaluator, e03) | **done** — hubness, reciprocity, homophily, clustering, components, Louvain communities, paired subsampling intervals, comparison between graphs, neighbour-vote accuracy, graph export and figures. `fma_test` (795 nodes after collapsing 5 near-duplicates, k = 10, 95 % interval over artist subsamples): k-occurrence skewness 2.37 [1.96, 2.62] for `mfcc` vs. 0.18 for `random_s0`, label homophily 0.35 [0.33, 0.39] vs. 0.12, Louvain–genre NMI 0.19 [0.15, 0.22] vs. 0.03. `fma_all` (7978 nodes, point estimates): NMI 0.133 for `mfcc` (below the 0.15–0.30 range expected by the plan; Louvain resolution left at 1.0), giant component 100 %, skewness 4.70 vs. 0.30–0.32 for `random`, homophily 0.327 vs. 0.122–0.127 (the P@10 of `random` without deduplication is 0.124). Everything is similarity by genre labels |
-| **S2 Graphs** | Graph variants and robustness, similarity measures, fuzzy graphs and memberships | pending |
-| **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | pending |
+| **S2 Graphs** | Graph variants and robustness, similarity measures, fuzzy graphs and memberships | **in progress** — implemented: graph variants (e06) and audio robustness (e07); results pending |
+| **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | **done** — download and index of the 25 863 clips, the 860 constraints reproducing Wolff et al. 2012 exactly, agreement evaluator and e04 with `mert`, `mfcc` and `random`; results in [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune). Tag-based relevance on MTT is still pending |
 | **S2 Graphs** | Classical classification and probing | pending |
-| **S3 Siamese** | Siamese (spectrogram, embedding, descriptors), triplet and CNN | pending |
+| **S3 Siamese** | Siamese head over MERT trained on genre (`siamese_emb`) and on MagnaTagATune's human judgements (`human_siamese`, out of fold), e12 in both families, overfitting gap and validation curves | **done** — results in [Genre vs. human judgements](#genre-vs-human-judgements) |
+| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn` and the e08 configuration ([Model comparison](#model-comparison)). Missing: the validation grid of the spectrogram models and the trainings for seeds 0–2, on a GPU |
 | **S4 Comparison** | Paired model comparison, export, final writing | pending |
 | **S5 Extension** | Graph neural network for link prediction | deferred until S4 is reproducible |
 

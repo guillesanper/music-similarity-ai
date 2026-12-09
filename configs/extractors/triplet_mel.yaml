@@ -1,0 +1,43 @@
+# Triplet CNN over log-mel spectrograms: the backbone of the `cnn` extractor
+# trained directly as an embedding with the triplet loss and semi-hard negatives
+# mined inside each batch (Schroff et al. 2015), anchors and positives of the
+# same genre by different artists (musicsim.extractors.metric_learning). Same
+# backbone, input, batches and budget as cnn and siamese_mel: only the loss
+# differs.
+#
+# The model is trained the first time this extractor runs for a given
+# configuration and seed, on FMA's training split, with early stopping on
+# Recall@10 over the validation split; later runs load it from
+# outputs/checkpoints/triplet_mel-<hash8>/. Every key below enters that hash and the
+# feature cache's, so changing any of them trains a new model. The log-mel
+# spectrograms are read from their cache (the one MFCC fills), standardised per
+# band with the training split's statistics.
+#
+# A short CPU check of the whole path:
+#   python -m musicsim extract --config <experiment using this extractor> \
+#       -o extractor.training.max_epochs=2
+
+extractor:
+  name: triplet_mel
+  # A 3 s crop is 130 frames at 22 050 Hz with hop 512 (the audio and
+  # spectrogram sections of base.yaml). Training sees one random crop of every
+  # clip of a batch; a clip is embedded as the mean of its nine non-overlapping
+  # crops, scaled to unit norm.
+  crop_seconds: 3.0
+  dim: 128                     # the backbone's output, the embedding of all three models
+
+  training:
+    # Triplet margin on the cosine distance (in [0, 2]). FaceNet's 0.2 is on the
+    # squared Euclidean distance of unit vectors, twice the cosine distance, so
+    # the same margin here is 0.1.
+    margin: 0.1
+    # Starting values, the same for the three spectrogram models; margin and
+    # learning rate are to be chosen on validation Recall@10.
+    lr: 1.0e-3                 # Adam
+    weight_decay: 1.0e-4       # Adam's L2 penalty
+    # PxK batches: 8 genres x 8 clips, each genre block by at least two
+    # artists. FMA small has exactly 8 genres, so every batch holds all of them.
+    p: 8
+    k: 8
+    max_epochs: 100
+    patience: 10               # epochs without a strict improvement of validation Recall@10

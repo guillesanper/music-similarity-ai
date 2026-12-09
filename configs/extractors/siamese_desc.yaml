@@ -1,0 +1,47 @@
+# Siamese head over the classical descriptors: the head of siamese_emb, trained
+# with the cosine contrastive loss (Hadsell et al. 2006) on the cached `acoustic`
+# vectors (141 dimensions, configs/extractors/acoustic.yaml) instead of MERT, so
+# that two tracks of the same genre by different artists end up close and two
+# tracks of different genres far apart (musicsim.extractors.vector_siamese).
+# Same architecture, loss and batches as siamese_emb, so the two isolate what
+# the input contributes.
+#
+# The head is trained the first time this extractor runs for a given
+# configuration and seed, on FMA's training split, with early stopping on
+# Recall@10 over the validation split; later runs load it from
+# outputs/checkpoints/siamese_desc-<hash8>/. Every key below enters that hash
+# and the feature cache's, so changing any of them trains a new head. The
+# acoustic features are read from their cache, never recomputed.
+#
+# A short CPU check of the whole path:
+#   python -m musicsim extract --config <experiment using this extractor> \
+#       -o extractor.training.max_epochs=2
+
+extractor:
+  name: siamese_desc
+  # Input: the cached vectors of another extractor. The head is always trained
+  # on FMA (configs/datasets/fma_small.yaml), its input standardised with the
+  # statistics of the training split; on another corpus (MTT) the same head is
+  # applied to that corpus standardised on its own embedding.fit_on rows.
+  # acoustic has a single layout (141 columns), so nothing is overridden.
+  input:
+    extractor: acoustic
+  hidden: [512]                # 141 -> 512 -> 128, the hidden width of siamese_emb
+  dropout: 0.2                 # after the hidden layer
+  dim: 128                     # embedding size, unit L2 norm
+
+  training:
+    # Contrastive loss on the cosine distance (in [0, 2]): negatives are pushed
+    # apart only while closer than the margin. Margin and learning rate were
+    # chosen on validation Recall@10 (seed 42, weight decay 1e-4) over margin
+    # {0.25, 0.5, 1.0} x lr {1e-3, 1e-4}, the grid of siamese_emb: 0.0459-0.0480,
+    # best here. The acoustic input on its own scores 0.0448 on the same items.
+    margin: 0.5
+    lr: 1.0e-4                 # Adam
+    weight_decay: 1.0e-4       # Adam's L2 penalty
+    # PxK batches: 8 genres x 8 tracks, each genre block by at least two
+    # artists. FMA small has exactly 8 genres, so every batch holds all of them.
+    p: 8
+    k: 8
+    max_epochs: 200
+    patience: 10               # epochs without a strict improvement of validation Recall@10

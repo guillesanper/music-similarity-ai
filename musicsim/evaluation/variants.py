@@ -66,6 +66,7 @@ import pandas as pd
 from musicsim.config import ConfigError
 from musicsim.evaluation.base import Evaluator
 from musicsim.evaluation.bootstrap import paired_bootstrap_ci
+from musicsim.evaluation.deltas import HEADLINE_METRICS
 from musicsim.evaluation.graph_retrieval import graph_per_query_metrics
 from musicsim.evaluation.retrieval import DEFAULT_KS
 from musicsim.graphs.base import Graph, build_graph
@@ -95,9 +96,6 @@ GRAPH_VARIANTS: dict[str, dict[str, Any]] = {
     "epsilon": {"builder": "epsilon", "k": 10, "epsilon": "matched"},
     "mutual_proximity10": {"builder": "mutual_proximity", "k": 10},
 }
-
-#: ``(metric, k)`` of the headline retrieval metrics (MAP has the sentinel k = 0).
-HEADLINE_METRICS: tuple[tuple[str, int], ...] = (("R", 10), ("MAP", 0), ("nDCG", 10))
 
 _HEADLINE_VARIANT = "dedup"
 _DEFAULT_MP_MAX_NODES = 2000
