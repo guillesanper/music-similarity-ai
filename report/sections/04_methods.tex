@@ -92,6 +92,68 @@ comparison targets: separating the gain a siamese network adds over its raw
 input (\texttt{siamese\_emb} against \texttt{mert}, \texttt{siamese\_desc}
 against \texttt{acoustic}) from the gain that comes from the input itself.}
 
+\subsection{Heads trained on genre and on human judgements}
+\label{sec:genre-vs-human-methods}
+
+Two of the trained representations share their input and their architecture
+and differ only in what they learn from, which is what lets them answer the
+supervisor's question within SQ5: does a model trained to retrieve genres also
+agree with human similarity, or does it have to learn from human judgements
+directly? Both read the cached titular layer of \texttt{mert} (layer 6,
+Section \ref{sec:trained-models}), standardised, and map it through the same
+head: a linear layer from 768 to 512 units without bias, batch normalisation,
+a ReLU, dropout of 0.2 and a linear layer to 128 dimensions, whose output is
+normalised to unit length. The head has 459\,904 trainable parameters. Only
+the head is trained; MERT stays frozen.
+
+\paragraph{Trained on genre: \texttt{siamese\_emb}.} The head is trained on
+the training split of FMA with the contrastive loss on the cosine distance
+$d = 1 - \cos(u, v)$ \cite{Hadsell2006}, in batches of 8 genres by 8 tracks in
+which a positive pair is two tracks of the same genre by different artists.
+Early stopping (patience 10, at most 200 epochs) and the choice of margin and
+learning rate (margin $\in \{0.25, 0.5, 1.0\}$, learning rate
+$\in \{10^{-3}, 10^{-4}\}$, weight decay $10^{-4}$, Adam) are made on
+Recall@10 over FMA validation: margin 0.25, learning rate $10^{-4}$
+(\texttt{configs/extractors/siamese\_emb.yaml}).
+
+\paragraph{Trained on human judgements: \texttt{human\_siamese}.} The same head
+is trained on the 860 MagnaTagATune constraints
+(Section \ref{sec:triplet-protocol}) with the triplet loss on the cosine
+distance \cite{Schroff2015}, applied to the constraints themselves rather than
+to mined triplets: a constraint $(s, p, n)$ contributes
+$\max\bigl(0,\ d(s,p) - d(s,n) + m\bigr)$, averaged over a batch of 64
+constraints. Every constraint weighs the same whatever its margin of votes,
+because the headline agreement is unweighted too (our choice, fixed before any
+result). Following the supervisor's warning about overfitting with so few
+comparisons, a second variant replaces the head by a single linear map from 768
+to 128 dimensions, the kind of learned metric that Wolff et al.\ compare
+\cite{Wolff2012}; it has 98\,432 parameters, about a fifth of the head. Both
+are trained under the grouped cross-validation of Section
+\ref{sec:human-training-protocol}, with a fixed grid of twelve points: margin
+$\in \{0.1, 0.2, 0.4\}$, learning rate $\in \{10^{-3}, 10^{-4}\}$ and weight
+decay $\in \{10^{-4}, 10^{-2}\}$, Adam, at most 200 epochs, patience 10
+(\texttt{configs/extractors/human\_siamese.yaml};
+\texttt{musicsim/training/constraints.py};
+\texttt{musicsim/extractors/human\_siamese.py}).
+
+\paragraph{Standardisation across corpora.} Each corpus is standardised with
+its own statistics, for both heads: on MagnaTagATune, the statistics of all its
+clips (Section \ref{sec:triplet-protocol}); on FMA, those of its training
+split. \texttt{siamese\_emb} is therefore applied to MagnaTagATune vectors
+standardised differently from the ones it was trained on, and the same holds
+for \texttt{human\_siamese} on FMA. The alternative, transferring the
+statistics of the training corpus, would shift every MagnaTagATune vector
+because of its empty band above 8\,kHz. The decision is ours.
+
+\paragraph{Validation curves.} Every training run records, per epoch, the
+unweighted agreement on its own training constraints and on its inner
+validation fold. Together they show how much of what a model learns carries
+over to constraints it has not seen (Figure \ref{fig:validation-curves}).
+
+\paragraph{Seeds.} Each trained representation is run with seeds 0, 1 and 2.
+For \texttt{human\_siamese} the seed also draws the split into folds, so the
+spread between seeds includes the luck of the partition.
+
 \section{The CNN classifier and MERT}
 \label{sec:trained-models}
 

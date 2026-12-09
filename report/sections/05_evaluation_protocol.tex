@@ -76,18 +76,194 @@ and not on two independent means.}
 \section{Agreement with human judgements}
 \label{sec:triplet-protocol}
 
-\todo{For each constraint $(s, p, n)$, a hit is $\cos(s,p) > \cos(s,n)$, with
-ties counted as one half. The headline number is the unweighted mean over the
-860 constraints, which is what the literature reports; the vote-weighted mean
-and the subset with margin at least 2 are variants. Intervals cluster by
-triplet, 337 clusters. Reference points for the table: chance is 0.5, a random
-embedding is the negative control, tag Jaccard reaches about 0.57, genre reaches
-0.90 on the 12\,\% of constraints where it decides at all, MFCC audio-words
-reach 63.6 to 64.6\,\% \cite{Karamanolakis2016}, and metrics learned on the
-constraints themselves reach 69.5 to 75.6\,\% \cite{Wolff2012}. State the
-limitation plainly: 860 constraints in 337 triplets give an interval of roughly
-$\pm 3$ to 5 points, which separates a baseline from a strong model but not two
-close variants.}
+The second family of ground truth does not use genre at all. It is the set of
+similarity constraints derived from the odd-one-out votes of MagnaTagATune
+\cite{Law2009}, exactly as Wolff et al.\ derive them \cite{Wolff2012}: a vote
+for the outlier $k$ of a presented triplet $(i, j, k)$ yields the two
+constraints $d(i,j) < d(i,k)$ and $d(j,i) < d(j,k)$, and when two constraints
+contradict each other the opposing votes are subtracted, so that only the net
+majority survives, with the number of votes left as its \emph{margin}. The
+derivation, and the counts it reproduces, are in Section \ref{sec:triplets}:
+860 constraints of total margin 6898, over 337 triplets of clips and 993
+distinct clips. The code asserts every one of those counts, so a different
+file cannot pass unnoticed.
+
+\paragraph{Metric.} A constraint $(s, p, n)$ is satisfied when
+$\cos(s, p) > \cos(s, n)$, on embeddings normalised to unit length, as
+everywhere else. An exact tie counts as one half, the chance value, so that a
+representation that cannot tell two clips apart neither gains nor loses
+anything. The headline number is the plain mean over the 860 constraints,
+because that is the figure the literature reports and the only one a reader
+can compare with published work. Two variants are reported next to it as
+secondary readings: the \emph{vote-weighted} mean, in which each constraint
+counts as many times as its margin, so that constraints people agreed on more
+weigh more; and the mean over the 642 constraints (282 triplets) with a margin
+of at least 2, which leaves out the 218 constraints that rest on a single net
+vote. The metric needs no gallery and no relevance function: it looks at three
+clips at a time.
+
+\paragraph{Uncertainty.} The constraints of one triplet share their three clips
+and their voters, so they are not independent. Every interval is therefore a
+95\,\% percentile bootstrap over the 337 triplets, not over the constraints
+(Section \ref{sec:uncertainty}). A difference between two representations is
+the paired version: both are scored on the same resampled triplets, and the
+interval is on the difference. The vote-weighted variant needs no weighted
+bootstrap: each constraint is repeated as many times as its margin before
+resampling, so drawing a triplet brings in its constraints with their weights
+and the mean of a resample is the weighted mean of what was drawn. This
+arrangement is ours; it is exact because margins are whole numbers of votes.
+The $p$-value of a difference comes from the same resamples, by inverting the
+percentile interval at zero, with one added to each tail so that a finite
+number of resamples never certifies an exact zero; the smallest value it can
+take with $B$ resamples is $2/(B+1)$. Holm's correction is applied over the
+headline variant of every pair the experiment declares; the vote-weighted and
+margin variants are reported uncorrected. The correction is
+\emph{provisional} until the family holds every representation of the report,
+and the final tables use $10\,000$ resamples instead of $1000$: with $1000$,
+a family of more than 25 comparisons could not survive Holm whatever the data
+said.
+
+\paragraph{Scaling on MagnaTagATune.} Every MagnaTagATune clip is extracted and
+embedded, not only the 993 that carry a constraint, and the standardisation
+(and the PCA, where an experiment uses one) is fitted on all of them rather
+than on a training split. This is legitimate here and nowhere else: no label
+takes part in the triplet metric, so unsupervised statistics fitted on the
+evaluated clips leak nothing. It is preferred to reusing the statistics fitted
+on FMA because MagnaTagATune carries nothing above 8\,kHz, which would shift
+every vector in the same direction, and the cosine is not invariant to a
+shift. The decision is ours. On FMA, where genre is the relevance signal, the
+scaler is always fitted on training alone. Nothing about a representation is
+re-selected on these constraints either: \texttt{mert} keeps the layer chosen
+on FMA validation (Section \ref{sec:model-selection-protocol}), because
+choosing it again here would select on the evaluation itself.
+
+\paragraph{Reference points.} Chance is 0.5. A random embedding, run with
+three seeds, is the negative control and shows how far chance alone moves the
+figure. Without any audio, Jaccard similarity over the 188 tags satisfies
+0.570 [0.546, 0.593] of the constraints, tying on 70\,\% of them out of
+sparsity, and ``same genre'' agrees with the vote 0.901 [0.822, 0.961] of the
+time, but only on the 101 constraints (12\,\%) where it separates the two
+candidates at all (Section \ref{sec:genre-proxy}). In the literature, a bag of
+audio words over MFCC with its first and second derivatives, not trained on
+the constraints, satisfies 63.6 to 64.6\,\% \cite{Karamanolakis2016}, and
+metrics learned on the constraints themselves, under cross-validation, reach
+69.5 to 75.6\,\% \cite{Wolff2012}. No representation in this work is trained
+on MagnaTagATune, so the first range is the comparable one; the second is an
+upper reference, not a target.
+
+\paragraph{Limitations.} Four of them bound what this evaluation can say.
+(1)~\emph{Bandwidth}: the audio is 16\,kHz mono MP3, so nothing above 8\,kHz
+reaches any representation, while FMA is decoded at 22\,050\,Hz; MagnaTagATune
+is resampled to 22\,050\,Hz so that one extractor serves both corpora, and to
+24\,kHz from there for \texttt{mert}. (2)~\emph{Duration}: the clips last
+about 29.1 seconds and are padded to 30, so the last window of every clip is
+partly silent. (3)~\emph{Domain}: the Magnatune catalogue leans towards
+classical, new age and electronic music, far from the eight genres of FMA, so
+agreement here measures transfer as much as similarity. (4)~\emph{Power}: 860
+constraints in 337 triplets give an interval of roughly $\pm 3$ to 5 points on
+each representation, and about $\pm 4$ on a paired difference. That separates
+a baseline from chance, and a baseline from a model ten points better, but not
+two variants a few points apart. The human ceiling is also well below 1: the
+most-voted clip takes on average 70.7\,\% of the votes of its row
+(Section \ref{sec:triplets}). Three of the 25\,863 clips are empty MP3 files in
+the published archive and cannot be extracted by any representation; none of
+them appears in a constraint.
+
+\section{Training on the human judgements}
+\label{sec:human-training-protocol}
+
+A model trained on the MagnaTagATune constraints cannot be scored on the
+constraints it learned from. With only 860 of them, holding out a fixed test
+set would leave too little to train on, so \texttt{human\_siamese}
+(Section \ref{sec:genre-vs-human-methods}) is evaluated by cross-validation,
+and every choice that could favour the test constraints is made without them.
+All the rules below were fixed before any result was seen.
+
+\paragraph{Folds by connected component.} Many triplets share clips, so
+splitting the constraints at random, or even by triplet, would put a clip in
+training and in test at once. The unit of the split is therefore the connected
+component of the graph whose nodes are clips and whose edges join the clips of
+a constraint: 319 components, the largest of 7 clips
+(\texttt{musicsim/datasets/mtt\_folds.py}). Whole components are assigned to
+10 folds, as in Wolff et al.\ \cite{Wolff2012}, balancing the number of
+constraints. The supervisor warned that components can snowball into one giant
+component that makes ten independent and balanced folds impossible, in which
+case the number of folds has to be lowered. The criterion was fixed in advance,
+no fold more than 10\,\% away from the mean size (86 constraints), and a split
+that misses it is an error rather than a silent reassignment. With 10 folds it
+holds: every fold has 85 to 87 constraints and 97 to 100 clips, for each of
+the three seeds, so the number of folds was not lowered.
+
+\paragraph{Out-of-fold predictions.} Each of the 993 constrained clips belongs
+to exactly one component and therefore to exactly one test fold, and so do the
+three clips of each constraint. Every clip is embedded by the model of its own
+fold, which never saw it, and every constraint is judged by a single model
+that saw none of its clips. The result is one matrix of out-of-fold vectors for
+the 993 clips, which the agreement evaluator of Section
+\ref{sec:triplet-protocol} scores without any change, with its bootstrap over
+triplets and its paired differences against \texttt{mert}, \texttt{mfcc} and
+\texttt{siamese\_emb}.
+
+\paragraph{Nested selection.} Inside the training constraints of each outer
+fold, a second split, again by components and balanced in the same way, into 9
+inner folds; inner fold 0 is held out for early stopping and for choosing the
+grid point, and the other eight are trained on. Early stopping and the choice
+between the twelve grid points both use the unweighted agreement on that inner
+fold, ties going to the first point in grid order. The model of the outer fold
+is the one of the winning point at its best epoch, not retrained on the whole
+training side, so the model kept is the one that was validated. The outer test
+fold takes no part in any of this, and its clips are not even passed to the
+network during training.
+
+\paragraph{Overfitting.} For every outer fold, seed and variant, three
+agreements are reported side by side: on the inner training constraints at the
+chosen epoch, on the inner validation fold, and out of fold. The difference
+between the first and the third is the \emph{overfitting gap}; the difference
+between the second and the third is the \emph{optimism} of the inner
+selection, which estimates how much choosing the best point on one inner fold
+overstates what the model achieves on unseen constraints
+(\texttt{musicsim/evaluation/overfitting.py}).
+
+\paragraph{Family A: a final model.} To evaluate the model trained on human
+judgements on FMA, each seed trains one final model on all the constraints. Its
+grid point is the one with the best inner agreement averaged over the ten folds
+of the same seed. It is trained on nine folds of a fresh split of the 860
+constraints (773 of them) and stopped early on the tenth (87), as the fold
+models are never retrained on their inner fold. That model has seen the
+constraints, so it is never scored on them: family B always uses the
+out-of-fold vectors.
+
+\paragraph{Pairs and correction.} Five pairs are declared for each seed, the
+same seed on both sides: the MLP head trained on human judgements against
+\texttt{mert}, \texttt{siamese\_emb} against \texttt{mert}, the MLP head
+against \texttt{siamese\_emb}, and the linear map against \texttt{mert} and
+against \texttt{siamese\_emb}. The linear map is inside the correction so that
+the ``human'' variant does not have to be picked after the results. In family
+B, Holm's correction runs over the unweighted variant of the 15 pairs, with
+10\,000 resamples; in family A, over the 45 rows of the 15 pairs and the three
+headline metrics, with the paired bootstrap over artists of Section
+\ref{sec:uncertainty} and 10\,000 resamples. Both corrections are provisional,
+like every other in this report.
+
+\paragraph{Limitations.} Five of them bound the reading.
+(1)~\emph{The interval of an out-of-fold score} comes from resampling triplets
+and treats the ten fold models as fixed. It does not include the variability
+between models trained on different folds, which is why the spread across folds
+and across seeds is reported next to it. (2)~\emph{Domain}: FMA and
+MagnaTagATune differ in their music (eight popular genres against a catalogue
+that leans towards classical, new age and electronic music) and in their audio
+(nothing above 8\,kHz in MagnaTagATune, clips of 29 seconds). As the supervisor
+pointed out, a model trained on one corpus may do worse on the other because
+of the domain rather than because its training signal is worse. No experiment
+here separates the two, so the cross readings (the genre model on
+MagnaTagATune, the human model on FMA) are stated as limited by it.
+(3)~\emph{Circularity}: in family A, \texttt{siamese\_emb} is trained with
+genre and scored against genre, so part of what that table measures for it is
+how well it learned its own labels. (4)~\emph{Power}: about $\pm 4$ points on a
+paired difference in family B (Section \ref{sec:triplet-protocol}), stated
+before the result; a difference of 2 points cannot be detected.
+(5)~\emph{The validation curves start at epoch 1}, after one pass over the
+training constraints, so they do not show the agreement of the untrained head.
 
 \section{Probing}
 \label{sec:probing-protocol}

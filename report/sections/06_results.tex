@@ -30,6 +30,303 @@ accuracy and macro F1 of the classical classifiers on \texttt{fma\_test}. Every
 comparison follows the Holm-corrected family declared in the evaluation
 protocol.}
 
+\subsection{Genre or human judgements?}
+\label{sec:results-genre-vs-human}
+
+% Every number below comes from three runs at commit 835d54a, clean tree:
+% e12 on MagnaTagATune (configs/experiments/e12_genre_vs_human_mtt.yaml), run
+% 20261128-120731_1a12a2b1; e12 on fma_test
+% (configs/experiments/e12_genre_vs_human_fma.yaml), run 20261128-120759_76c1a8bf;
+% and the overfitting analysis of the first (python -m
+% musicsim.evaluation.overfitting), run 20261128-121118_84a228e6. The family A
+% differences are musicsim.evaluation.deltas.paired_deltas applied to that FMA
+% run's metrics/per_query.csv (fma_test, dedup, queries all, 10 000 resamples,
+% seed 42), one call per seed and reference, with Holm's correction over the 45
+% rows together; the runner does not write them yet.
+
+\textbf{Circularity.} The two families are kept apart, as in Section
+\ref{sec:results-proxy}, and here the separation is more than a precaution:
+\texttt{siamese\_emb} is trained with genre and family~A scores it against
+genre, so part of what family~A measures for it is how well it learned its own
+labels. Symmetrically, \texttt{human\_siamese} is trained on the
+MagnaTagATune constraints and family~B scores it on them, although only out of
+fold, on constraints its model never saw.
+
+The question is the supervisor's: does a head trained to retrieve genres also
+agree with human similarity, or does it have to learn from human judgements?
+Both heads read the same input, MERT's layer 6, through the same architecture
+(Section \ref{sec:genre-vs-human-methods}); only the training signal differs.
+
+\paragraph{Family B: perceived similarity (out of fold).} Table
+\ref{tab:genre-human-family-b} gives the share of the 860 constraints each
+representation satisfies; \texttt{human\_siamese} is scored on its
+out-of-fold vectors. The MLP head trained on human judgements satisfies 0.719
+to 0.728 of the constraints over the three seeds, the highest figure of any
+representation in this report and inside the 69.5 to 75.6\,\% that the metrics
+learned on these constraints reach under cross-validation \cite{Wolff2012}. The
+linear map lands between 0.684 and 0.705, two seeds inside that range and one
+just below it. The genre head does not move away from its input:
+\texttt{siamese\_emb} satisfies 0.676 to 0.686, against 0.679 for
+\texttt{mert}.
+
+\begin{table}[t]
+  \centering
+  \caption[Genre against human judgements, family B]{Family B, perceived
+    similarity: share of the MagnaTagATune constraints satisfied, 95\,\%
+    percentile bootstrap intervals over the 337 triplets with 10\,000
+    resamples. ``Human'' is \texttt{human\_siamese}, scored out of fold.
+    Unweighted (headline) and vote-weighted over the 860 constraints; margin
+    $\geq 2$ over 642 constraints in 282 triplets. Experiment e12.}
+  \label{tab:genre-human-family-b}
+  \small
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Representation & Unweighted & Vote-weighted & Margin $\geq 2$ \\
+    \midrule
+    \texttt{mert} (layer 6) & 0.679 [0.643, 0.714] & 0.771 [0.714, 0.824] & 0.731 [0.693, 0.768] \\
+    \texttt{mfcc} & 0.656 [0.622, 0.689] & 0.702 [0.633, 0.764] & 0.684 [0.646, 0.721] \\
+    \texttt{random}, seed 0 & 0.494 [0.455, 0.534] & 0.460 [0.395, 0.527] & 0.497 [0.450, 0.542] \\
+    \texttt{random}, seed 1 & 0.463 [0.425, 0.501] & 0.462 [0.393, 0.530] & 0.461 [0.418, 0.506] \\
+    \texttt{random}, seed 2 & 0.514 [0.477, 0.551] & 0.521 [0.449, 0.591] & 0.506 [0.464, 0.549] \\
+    \midrule
+    \texttt{siamese\_emb}, seed 0 & 0.676 [0.641, 0.709] & 0.708 [0.647, 0.766] & 0.709 [0.670, 0.747] \\
+    \texttt{siamese\_emb}, seed 1 & 0.686 [0.652, 0.719] & 0.727 [0.671, 0.780] & 0.718 [0.679, 0.756] \\
+    \texttt{siamese\_emb}, seed 2 & 0.676 [0.641, 0.708] & 0.729 [0.673, 0.782] & 0.709 [0.671, 0.746] \\
+    \midrule
+    Human, MLP, seed 0 & 0.719 [0.684, 0.752] & 0.835 [0.791, 0.874] & 0.768 [0.729, 0.806] \\
+    Human, MLP, seed 1 & 0.728 [0.692, 0.761] & 0.824 [0.778, 0.864] & 0.763 [0.726, 0.800] \\
+    Human, MLP, seed 2 & 0.727 [0.694, 0.758] & 0.817 [0.773, 0.858] & 0.769 [0.732, 0.805] \\
+    Human, linear, seed 0 & 0.705 [0.670, 0.739] & 0.764 [0.709, 0.815] & 0.740 [0.702, 0.777] \\
+    Human, linear, seed 1 & 0.697 [0.663, 0.730] & 0.763 [0.699, 0.821] & 0.731 [0.692, 0.767] \\
+    Human, linear, seed 2 & 0.684 [0.649, 0.717] & 0.754 [0.697, 0.807] & 0.726 [0.688, 0.763] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption[Genre against human judgements, family B differences]{Family B,
+    paired differences (first minus second, same seed on both sides) over the
+    same resampled triplets: 95\,\% interval and bootstrap $p$-value from
+    10\,000 resamples. Holm's correction runs over the unweighted variant of
+    the 15 declared pairs and is provisional; the vote-weighted variant is
+    uncorrected. ``Human'' is \texttt{human\_siamese}, out of fold; ``genre''
+    is \texttt{siamese\_emb}.}
+  \label{tab:genre-human-family-b-deltas}
+  \footnotesize
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lclllll@{}}
+    \toprule
+    & & \multicolumn{3}{c}{Unweighted} & \multicolumn{2}{c}{Vote-weighted} \\
+    \cmidrule(lr){3-5}\cmidrule(l){6-7}
+    Pair & Seed & $\Delta$ [95\,\% CI] & $p$ & $p_{\text{Holm}}$ & $\Delta$ [95\,\% CI] & $p$ \\
+    \midrule
+    Human MLP $-$ \texttt{mert} & 0 & $+0.040$ [$0.006$, $0.074$] & 0.025 & 0.302 & $+0.063$ [$0.007$, $0.122$] & 0.026 \\
+                                & 1 & $+0.049$ [$0.013$, $0.085$] & 0.008 & 0.117 & $+0.052$ [$-0.003$, $0.111$] & 0.061 \\
+                                & 2 & $+0.048$ [$0.013$, $0.083$] & 0.010 & 0.137 & $+0.046$ [$-0.013$, $0.107$] & 0.131 \\
+    \midrule
+    Genre $-$ \texttt{mert}     & 0 & $-0.003$ [$-0.046$, $0.041$] & 0.903 & 1.000 & $-0.064$ [$-0.131$, $0.003$] & 0.059 \\
+                                & 1 & $+0.007$ [$-0.035$, $0.049$] & 0.748 & 1.000 & $-0.045$ [$-0.112$, $0.021$] & 0.188 \\
+                                & 2 & $-0.003$ [$-0.046$, $0.039$] & 0.906 & 1.000 & $-0.042$ [$-0.114$, $0.029$] & 0.248 \\
+    \midrule
+    Human MLP $-$ genre         & 0 & $+0.043$ [$0.002$, $0.083$] & 0.043 & 0.471 & $+0.127$ [$0.064$, $0.193$] & 0.0002 \\
+                                & 1 & $+0.042$ [$0.001$, $0.082$] & 0.049 & 0.488 & $+0.097$ [$0.037$, $0.157$] & 0.002 \\
+                                & 2 & $+0.051$ [$0.012$, $0.090$] & 0.014 & 0.179 & $+0.088$ [$0.028$, $0.150$] & 0.003 \\
+    \midrule
+    Human linear $-$ \texttt{mert} & 0 & $+0.026$ [$-0.007$, $0.057$] & 0.125 & 1.000 & $-0.008$ [$-0.063$, $0.044$] & 0.782 \\
+                                   & 1 & $+0.017$ [$-0.017$, $0.052$] & 0.322 & 1.000 & $-0.009$ [$-0.072$, $0.051$] & 0.783 \\
+                                   & 2 & $+0.005$ [$-0.028$, $0.037$] & 0.811 & 1.000 & $-0.017$ [$-0.079$, $0.040$] & 0.576 \\
+    \midrule
+    Human linear $-$ genre      & 0 & $+0.029$ [$-0.013$, $0.071$] & 0.190 & 1.000 & $+0.056$ [$-0.011$, $0.124$] & 0.104 \\
+                                & 1 & $+0.010$ [$-0.029$, $0.051$] & 0.635 & 1.000 & $+0.036$ [$-0.029$, $0.100$] & 0.284 \\
+                                & 2 & $+0.008$ [$-0.037$, $0.052$] & 0.760 & 1.000 & $+0.025$ [$-0.041$, $0.094$] & 0.481 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+The paired differences (Table \ref{tab:genre-human-family-b-deltas}) put that
+lead in proportion. The MLP head trained on human judgements is ahead of
+\texttt{mert} by $+0.040$ to $+0.049$, and ahead of the genre head by
+$+0.042$ to $+0.051$. All six intervals exclude zero before correction, and
+the three seeds agree, but none of the fifteen declared differences survives
+Holm's correction: the smallest corrected $p$ is 0.117. The effect has the
+size of the power stated before the result (about $\pm 4$ points on a paired
+difference, Section \ref{sec:triplet-protocol}), and 860 constraints cannot
+certify it. The vote-weighted variant, uncorrected, points the same way and
+more strongly against the genre head ($+0.088$ to $+0.127$, $p \leq 0.003$):
+the human head gets right more of the constraints people agreed on, while the
+genre head loses some of them relative to its own input ($-0.042$ to $-0.064$
+against \texttt{mert}, not significant). The linear map is ahead of
+\texttt{mert} by $+0.005$ to $+0.026$, and none of its intervals excludes zero.
+
+\paragraph{Overfitting.} Table \ref{tab:genre-human-overfitting} and Figure
+\ref{fig:validation-curves} answer the supervisor's warning. Both variants
+memorise their training constraints: they satisfy about 97\,\% of them, and
+about 72 and 70\,\% out of fold, a gap of 25 to 27 points on average that
+varies widely between folds, from 6 to 35 points for the MLP head and from 9
+to 40 for the linear map. The curves show where the gap comes from. The
+agreement on the training constraints climbs to nearly 1 within a few epochs,
+while the agreement on the inner validation fold is already at its level after
+the first epoch and does not improve afterwards, so early stopping keeps an
+early epoch in most folds. The inner fold is also an optimistic guide: the
+point that wins on it scores 5 to 6 points less on the outer test fold on
+average, the price of choosing among twelve points on about 86 constraints.
+
+\begin{table}[t]
+  \centering
+  \caption[Overfitting of the heads trained on human judgements]{Agreement of
+    the heads trained on human judgements on their inner training constraints
+    at the chosen epoch, on the inner validation fold, and out of fold, with the
+    gap (training minus out of fold) and the optimism of the inner selection
+    (inner fold minus out of fold). Mean over the 30 models (10 folds $\times$
+    3 seeds), range over them in brackets. The out-of-fold agreement here is
+    averaged over folds; Table \ref{tab:genre-human-family-b} pools the
+    constraints of all folds instead.}
+  \label{tab:genre-human-overfitting}
+  \scriptsize
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lrlllll@{}}
+    \toprule
+    Variant & Parameters & Training & Inner fold & Out of fold & Gap & Optimism \\
+    \midrule
+    MLP head   & 459\,904 & 0.977 [0.910, 1.000] & 0.771 [0.644, 0.862] & 0.724 [0.635, 0.849] & 0.253 [0.061, 0.347] & 0.047 [$-0.205$, 0.223] \\
+    Linear map &  98\,432 & 0.968 [0.818, 1.000] & 0.756 [0.609, 0.816] & 0.695 [0.593, 0.814] & 0.273 [0.094, 0.397] & 0.061 [$-0.158$, 0.189] \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\figuraEx{generated/validation_curves}{width=\textwidth}{fig:validation-curves}{Validation
+  curves of the heads trained on human judgements: unweighted agreement per
+  epoch on the inner training constraints (blue) and on the inner validation
+  fold (orange), one line per fold and seed, with a dot at the epoch kept. The
+  dotted line is the mean out-of-fold agreement of the variant and the dashed
+  one that of \texttt{mert}. Left, the MLP head (459\,904 parameters); right,
+  the linear map (98\,432).}{Validation curves of the heads trained on human
+  judgements}
+
+Is the linear map enough, as the supervisor asked? It is not enough to avoid
+overfitting: with a fifth of the parameters it memorises its training
+constraints just as well, and its gap is, if anything, wider. Out of fold it
+is about 3 points below the MLP head (0.695 against 0.724, averaged over
+folds), and it never establishes a difference from \texttt{mert}. Three points
+are within the $\pm 4$ this corpus can resolve, so the data do not show that
+the MLP head is better either. On this evidence the smaller model buys no
+robustness, and the larger one buys no more than this evaluation can measure.
+
+\paragraph{Family A: similarity by genre labels (FMA test).} Table
+\ref{tab:genre-human-family-a} scores the same representations on
+\texttt{fma\_test}, with the final \texttt{human\_siamese} model of each seed,
+trained on the constraints. This is the family where \texttt{siamese\_emb} is
+circular.
+
+\begin{table}[t]
+  \centering
+  \caption[Genre against human judgements, family A]{Family A, similarity by
+    genre labels: retrieval on \texttt{fma\_test}, relevance = same
+    \texttt{genre\_top}, near-duplicates removed, 95\,\% percentile bootstrap
+    intervals over artists. \texttt{siamese\_emb} is trained with these labels
+    (circular); ``Human'' is the final \texttt{human\_siamese} model of each
+    seed. Experiment e12.}
+  \label{tab:genre-human-family-a}
+  \small
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Representation & R@10 & MAP & nDCG@10 \\
+    \midrule
+    \texttt{mert} (layer 6) & 0.059 [0.050, 0.065] & 0.361 [0.297, 0.414] & 0.609 [0.522, 0.674] \\
+    \texttt{mfcc} & 0.035 [0.029, 0.040] & 0.240 [0.208, 0.271] & 0.364 [0.303, 0.415] \\
+    \texttt{random}, seed 0 & 0.012 [0.011, 0.013] & 0.131 [0.130, 0.132] & 0.122 [0.114, 0.131] \\
+    \texttt{random}, seed 1 & 0.013 [0.012, 0.014] & 0.131 [0.130, 0.132] & 0.130 [0.120, 0.142] \\
+    \texttt{random}, seed 2 & 0.013 [0.012, 0.014] & 0.132 [0.131, 0.133] & 0.123 [0.114, 0.132] \\
+    \midrule
+    \texttt{siamese\_emb}, seed 0 & 0.058 [0.051, 0.065] & 0.451 [0.387, 0.527] & 0.590 [0.522, 0.656] \\
+    \texttt{siamese\_emb}, seed 1 & 0.059 [0.052, 0.065] & 0.442 [0.383, 0.512] & 0.602 [0.532, 0.665] \\
+    \texttt{siamese\_emb}, seed 2 & 0.057 [0.051, 0.064] & 0.436 [0.375, 0.513] & 0.588 [0.522, 0.653] \\
+    \midrule
+    Human, MLP, seed 0 & 0.049 [0.041, 0.055] & 0.296 [0.263, 0.323] & 0.502 [0.431, 0.560] \\
+    Human, MLP, seed 1 & 0.043 [0.037, 0.048] & 0.265 [0.239, 0.287] & 0.454 [0.394, 0.509] \\
+    Human, MLP, seed 2 & 0.043 [0.036, 0.048] & 0.251 [0.223, 0.273] & 0.444 [0.381, 0.499] \\
+    Human, linear, seed 0 & 0.050 [0.043, 0.057] & 0.303 [0.261, 0.340] & 0.529 [0.454, 0.590] \\
+    Human, linear, seed 1 & 0.048 [0.041, 0.054] & 0.284 [0.247, 0.321] & 0.504 [0.435, 0.560] \\
+    Human, linear, seed 2 & 0.051 [0.044, 0.058] & 0.305 [0.265, 0.339] & 0.534 [0.464, 0.597] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption[Genre against human judgements, family A differences]{Family A,
+    paired differences on \texttt{fma\_test} (800 queries by 202 artists, the
+    same resampled artists and the same seed on both sides), 95\,\% interval
+    from 10\,000 resamples. Holm's correction runs over the 45 rows (15 pairs
+    by 3 metrics) and is provisional. Every difference has
+    $p_{\text{Holm}} \leq 0.034$ except \texttt{siamese\_emb} $-$
+    \texttt{mert} in R@10 and nDCG@10, where $p_{\text{Holm}} = 1$.}
+  \label{tab:genre-human-family-a-deltas}
+  \footnotesize
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lclll@{}}
+    \toprule
+    Pair & Seed & R@10 & MAP & nDCG@10 \\
+    \midrule
+    Human MLP $-$ \texttt{mert} & 0 & $-0.010$ [$-0.013$, $-0.007$] & $-0.065$ [$-0.096$, $-0.030$] & $-0.107$ [$-0.141$, $-0.074$] \\
+                                & 1 & $-0.015$ [$-0.020$, $-0.011$] & $-0.096$ [$-0.134$, $-0.054$] & $-0.154$ [$-0.201$, $-0.110$] \\
+                                & 2 & $-0.016$ [$-0.021$, $-0.011$] & $-0.110$ [$-0.151$, $-0.068$] & $-0.164$ [$-0.216$, $-0.115$] \\
+    \midrule
+    Genre $-$ \texttt{mert}     & 0 & $-0.001$ [$-0.006$, $0.005$] & $+0.090$ [$0.032$, $0.146$] & $-0.019$ [$-0.070$, $0.032$] \\
+                                & 1 & $+0.000$ [$-0.004$, $0.005$] & $+0.081$ [$0.031$, $0.128$] & $-0.006$ [$-0.045$, $0.034$] \\
+                                & 2 & $-0.001$ [$-0.006$, $0.004$] & $+0.075$ [$0.020$, $0.128$] & $-0.021$ [$-0.070$, $0.029$] \\
+    \midrule
+    Human MLP $-$ genre         & 0 & $-0.009$ [$-0.013$, $-0.006$] & $-0.154$ [$-0.214$, $-0.104$] & $-0.088$ [$-0.126$, $-0.055$] \\
+                                & 1 & $-0.016$ [$-0.019$, $-0.012$] & $-0.177$ [$-0.229$, $-0.133$] & $-0.148$ [$-0.180$, $-0.113$] \\
+                                & 2 & $-0.015$ [$-0.019$, $-0.011$] & $-0.185$ [$-0.252$, $-0.132$] & $-0.144$ [$-0.181$, $-0.106$] \\
+    \midrule
+    Human linear $-$ \texttt{mert} & 0 & $-0.008$ [$-0.011$, $-0.005$] & $-0.058$ [$-0.080$, $-0.033$] & $-0.080$ [$-0.111$, $-0.052$] \\
+                                   & 1 & $-0.010$ [$-0.014$, $-0.007$] & $-0.077$ [$-0.109$, $-0.046$] & $-0.105$ [$-0.141$, $-0.071$] \\
+                                   & 2 & $-0.007$ [$-0.012$, $-0.003$] & $-0.056$ [$-0.089$, $-0.021$] & $-0.074$ [$-0.119$, $-0.037$] \\
+    \midrule
+    Human linear $-$ genre      & 0 & $-0.008$ [$-0.012$, $-0.004$] & $-0.147$ [$-0.202$, $-0.099$] & $-0.061$ [$-0.100$, $-0.029$] \\
+                                & 1 & $-0.011$ [$-0.014$, $-0.008$] & $-0.158$ [$-0.199$, $-0.120$] & $-0.098$ [$-0.126$, $-0.072$] \\
+                                & 2 & $-0.006$ [$-0.010$, $-0.003$] & $-0.130$ [$-0.188$, $-0.080$] & $-0.054$ [$-0.089$, $-0.019$] \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+On genre, the genre head ties with its input in R@10 and nDCG@10 and is ahead
+of it in MAP by $+0.075$ to $+0.090$, significant after Holm for every seed
+(Table \ref{tab:genre-human-family-a-deltas}). MAP scores the whole ranking
+rather than the first ten neighbours, so the head brings same-genre tracks
+forward in the ranking as a whole without improving the nearest ones. Because
+the head was trained on these labels, this is the circular reading: the
+expected result of training for genre, not evidence of better similarity. Both
+variants trained on human judgements fall below \texttt{mert} and below
+\texttt{siamese\_emb} on every metric and every seed, and all of these
+differences survive Holm, for instance $-0.107$ to $-0.164$ in nDCG@10 for the
+MLP head against \texttt{mert}. The linear map loses less than the MLP head
+($-0.074$ to $-0.105$ in nDCG@10 against \texttt{mert}), as expected of a head
+that can move MERT less.
+
+\paragraph{Reading across the families.} Each training signal helps, at most,
+on its own criterion. The genre head gains on genre (circularly) and is neutral
+on human judgements; the human head gains on human judgements, by a margin this
+corpus cannot certify, and loses on genre. The cross readings are bounded by
+the change of domain the supervisor warned about
+(Section \ref{sec:human-training-protocol}). The genre head was trained on FMA
+and is evaluated on MagnaTagATune, and its neutral result there does not tell
+whether genre supervision carries no information about perceived similarity or
+whether it carries some that does not survive the change of corpus. The human
+head was trained on 993 MagnaTagATune clips with nothing above 8\,kHz and is
+evaluated on FMA, so its loss there mixes the training signal with the domain
+and with how little audio it saw. This evaluation does not separate the two.
+What it does show is that the two signals are not interchangeable here: the
+head that agrees best with people does not retrieve genres better, and the head
+trained for genre does not agree better with people. Within SQ5 and on this
+data, the answer to the supervisor's question is therefore that training for
+genre does not improve agreement with human similarity over the MERT input,
+that learning from the human judgements directly gives the highest agreement
+measured in this work, about 4 to 5 points over \texttt{mert}, and that this
+lead is consistent across seeds but not significant after correction.
+
 \section{Absolute quality}
 \label{sec:results-absolute}
 
@@ -39,8 +336,9 @@ with intervals by query and by artist, and the per-genre breakdown (e01);
 paired differences under PCA against the untouched embedding (e02); the
 structural profile of the graph: communities against genres, giant component,
 k-occurrence distribution and hubs (e03); agreement with the MTT triplets
-against the reference points of the evaluation protocol, and the faceted
-relevance results on MTT (e04); robustness of the neighbour sets under
+against the reference points of the evaluation protocol (e04, reported in
+Section \ref{sec:results-proxy}), and the faceted relevance results on MTT;
+robustness of the neighbour sets under
 perturbation (e07).}
 
 \section{Model comparison}
@@ -73,9 +371,176 @@ correlation (F4), and, if F2 is in scope, the fitted rule base.}
 \section{Proxy versus perception}
 \label{sec:results-proxy}
 
-\todo{SQ4. Experiments e04, e08. Kendall $\tau$ between the genre-based and the
-human-judgement-based rankings of the representations, and whether the SQ2
-conclusions drawn on FMA survive on MTT.}
+% Every number below comes from two runs, recorded with their commit in
+% run.json: e01 (MERT) on fma_test, run 20261103-040002_7999db47 at commit
+% 63f2ae1, and e04 on MagnaTagATune, run 20261111-120139_17ee6e7d with the
+% configuration of commit 9a455f4. Both use 1000 bootstrap resamples for the
+% per-representation intervals; the final tables are regenerated with 10 000
+% by `musicsim export`. The paired family A differences use 10 000 resamples:
+% musicsim.evaluation.deltas.paired_deltas (commit 0aa2bfc) applied to that
+% run's metrics/per_query.csv, fma_test, dedup, queries all, seed 42, with the
+% artist of every query from datasets/fma/index.csv. The runner does not write
+% them yet; until it does, that call is how they are reproduced.
+
+SQ4 asks whether the conclusions drawn with the genre proxy hold up against
+human judgements. The two families of ground truth measure different things,
+and the tables keep them apart. Family~A scores retrieval against
+\texttt{genre\_top} on FMA: it measures \emph{similarity by genre labels}, and
+for any model trained with genre as its signal it measures, in part, how well
+that model classifies genre. Family~B scores agreement with the MagnaTagATune
+constraints (Section \ref{sec:triplet-protocol}): it measures \emph{perceived
+similarity}, on another corpus, with no label of any kind. Neither \texttt{mfcc}
+nor \texttt{mert} is trained on genre, so the comparison in this section is not
+yet circular; the separation is kept from the first table so that the siamese
+models, which are, are reported the same way.
+
+\subsection{Family A: similarity by genre labels (FMA test)}
+\label{sec:results-proxy-genre}
+
+\begin{table}[t]
+  \centering
+  \caption[Family A: similarity by genre labels on FMA test]{Family A,
+    similarity by genre labels: retrieval on the
+    \texttt{fma\_test} gallery, relevance = same \texttt{genre\_top},
+    near-duplicates removed. 95\,\% percentile bootstrap intervals over
+    artists, each representation on its own. Experiment e01 (MERT).}
+  \label{tab:proxy-family-a}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Representation & R@10 & MAP & nDCG@10 \\
+    \midrule
+    \texttt{mert} (layer 6) & 0.059 [0.049, 0.066] & 0.361 [0.297, 0.415] & 0.609 [0.526, 0.672] \\
+    \texttt{mfcc}           & 0.035 [0.029, 0.040] & 0.240 [0.209, 0.271] & 0.364 [0.299, 0.419] \\
+    \texttt{random}         & 0.013 [0.012, 0.014] & 0.132 [0.130, 0.133] & 0.129 [0.120, 0.137] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption[Family A: paired differences between MERT and MFCC]{Family A,
+    paired differences $\texttt{mert} - \texttt{mfcc}$ on \texttt{fma\_test}
+    (800 queries by 202 artists), with the same resampled artists for both
+    representations: 95\,\% percentile interval and bootstrap $p$-value from
+    10\,000 resamples. Holm's correction runs over the three headline metrics
+    and is provisional. The smallest attainable $p$ is 0.0002.}
+  \label{tab:proxy-family-a-deltas}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Metric & $\Delta$ [95\,\% CI] & $p$ & $p_{\text{Holm}}$ \\
+    \midrule
+    R@10    & $+0.023$ [$0.019$, $0.028$] & 0.0002 & 0.0006 \\
+    MAP     & $+0.121$ [$0.084$, $0.153$] & 0.0002 & 0.0006 \\
+    nDCG@10 & $+0.245$ [$0.198$, $0.288$] & 0.0002 & 0.0006 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+On genre, \texttt{mert} is ahead of \texttt{mfcc} on all three headline
+metrics (Table \ref{tab:proxy-family-a}), and the paired differences confirm
+it (Table \ref{tab:proxy-family-a-deltas}): every interval lies well above
+zero, and every difference survives Holm's correction with the smallest
+$p$-value the resampling can produce. Resampling by artist makes the test
+conservative, since 800 queries count as 202 independent units. On the whole
+corpus (\texttt{fma\_all}), the secondary gallery, the three differences have
+the same sign and are also significant.
+
+\subsection{Family B: perceived similarity (human triplets)}
+\label{sec:results-proxy-human}
+
+\begin{table}[t]
+  \centering
+  \caption[Family B: agreement with the MagnaTagATune constraints]{Family B,
+    perceived similarity: share of the MagnaTagATune
+    constraints each representation satisfies. 95\,\% percentile bootstrap
+    intervals over the 337 triplets. Unweighted (headline) and vote-weighted
+    over the 860 constraints; margin $\geq 2$ over 642 constraints in 282
+    triplets. Experiment e04.}
+  \label{tab:proxy-family-b}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Representation & Unweighted & Vote-weighted & Margin $\geq 2$ \\
+    \midrule
+    \texttt{mert} (layer 6) & 0.679 [0.645, 0.714] & 0.771 [0.716, 0.821] & 0.731 [0.691, 0.766] \\
+    \texttt{mfcc}           & 0.656 [0.625, 0.689] & 0.702 [0.635, 0.765] & 0.684 [0.649, 0.724] \\
+    \texttt{random}, seed 0 & 0.494 [0.454, 0.529] & 0.460 [0.395, 0.525] & 0.497 [0.449, 0.542] \\
+    \texttt{random}, seed 1 & 0.463 [0.424, 0.499] & 0.462 [0.388, 0.527] & 0.461 [0.422, 0.506] \\
+    \texttt{random}, seed 2 & 0.514 [0.479, 0.552] & 0.521 [0.448, 0.588] & 0.506 [0.465, 0.549] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption[Family B: paired differences between representations]{Family B,
+    paired differences (first minus second) over the same
+    resampled triplets, with their 95\,\% interval and bootstrap $p$-value.
+    Holm's correction runs over the unweighted variant of the two declared
+    pairs and is provisional (Section \ref{sec:triplet-protocol}); the other
+    variants are uncorrected. With 1000 resamples the smallest attainable
+    $p$ is 0.002.}
+  \label{tab:proxy-family-b-deltas}
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    Pair & Variant & $\Delta$ [95\,\% CI] & $p$ & $p_{\text{Holm}}$ \\
+    \midrule
+    \texttt{mert} $-$ \texttt{mfcc}     & unweighted    & $+0.023$ [$-0.016$, $0.062$] & 0.258 & 0.258 \\
+                                        & vote-weighted & $+0.070$ [$-0.005$, $0.148$] & 0.070 & --- \\
+                                        & margin $\geq 2$ & $+0.047$ [$0.001$, $0.086$] & 0.052 & --- \\
+    \midrule
+    \texttt{mfcc} $-$ \texttt{random}, seed 0 & unweighted    & $+0.162$ [$0.111$, $0.215$] & 0.002 & 0.004 \\
+                                        & vote-weighted & $+0.242$ [$0.133$, $0.350$] & 0.002 & --- \\
+                                        & margin $\geq 2$ & $+0.187$ [$0.119$, $0.253$] & 0.002 & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The baseline behaves as the literature predicts. \texttt{mfcc} satisfies
+0.656 [0.625, 0.689] of the constraints, within the 63.6 to 64.6\,\% that an
+untrained MFCC bag of audio words reaches on the same constraints
+\cite{Karamanolakis2016}, and its paired difference over \texttt{random} is
+$+0.162$ [0.111, 0.215], which survives Holm's correction
+(Table \ref{tab:proxy-family-b-deltas}). The three random seeds land between
+0.463 and 0.514; the spread between seeds is as wide as the interval of any one
+of them, so the seed whose interval stops just below 0.5 is chance, not
+disagreement.
+
+\texttt{mert} is ahead of \texttt{mfcc} in all three variants, but by less than
+on genre, and the headline difference is not significant: $+0.023$
+[$-0.016$, $0.062$], $p = 0.258$, and the same after Holm. The gap widens where
+people agreed more, $+0.070$ [$-0.005$, $0.148$] weighted by votes and
+$+0.047$ [0.001, 0.086] on the constraints with margin at least 2, which is
+consistent with MERT getting the clearer cases right more often, but neither is
+the headline variant and neither is corrected. The margin variant needs a word
+of care: its interval excludes zero while its $p$-value is 0.052. Both come
+from the same 1000 resampled differences, of which 25 are at or below zero. The
+2.5th percentile, interpolated, sits just above zero; the $p$-value adds one to
+each tail, $2 \cdot 26 / 1001 = 0.052$. The case sits on the boundary and is
+read as not established; the $10\,000$ resamples of the final tables will
+settle on which side of it it falls.
+
+\subsection{Do the conclusions transfer?}
+\label{sec:results-proxy-transfer}
+
+\todo{The Kendall $\tau$ between the genre-based and the human-based rankings
+needs the representations of e08; with \texttt{mert}, \texttt{mfcc} and
+\texttt{random} alone it is descriptive at best, and is not reported.}
+The order is the same in both families: \texttt{mert}, then \texttt{mfcc},
+then \texttt{random}. What does not transfer is the strength of the evidence.
+On genre, the paired difference between \texttt{mert} and \texttt{mfcc} is
+significant on every headline metric, for instance $+0.245$ [0.198, 0.288] in
+nDCG@10; on human judgements it is $+0.023$ [$-0.016$, $0.062$] and its
+interval contains zero. The two differences are on different scales and are
+not compared in size; what differs is that one is established and the other
+is not. Two readings fit these numbers and this evaluation cannot tell
+them apart. Either part of MERT's advantage on FMA is an advantage on the
+genre proxy specifically, which is what SQ4 asks; or MagnaTagATune hides an
+advantage that is there, through its power (about $\pm 4$ points on a paired
+difference), its 8\,kHz bandwidth, or its domain
+(Section \ref{sec:triplet-protocol}). The answer to SQ4 for this pair of
+representations is therefore partial: the direction of the conclusion
+survives, its strength does not, and the difference between the two
+representations on human judgements is not significant at this sample size.
 
 \section{Sensitivity}
 \label{sec:results-sensitivity}

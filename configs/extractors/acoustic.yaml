@@ -1,0 +1,15 @@
+# Classical acoustic descriptors (Tzanetakis and Cook 2002): 141 dimensions.
+# Mean and std over frames of MFCC + deltas (80, identical to the `mfcc`
+# extractor), chroma (24), spectral contrast (14), centroid / bandwidth /
+# rolloff / zero-crossing rate / RMS (10) and tonnetz (12), plus the global
+# tempo (1). Column names: musicsim.extractors.acoustic.FEATURE_NAMES.
+# Frame length and hop come from the `spectrogram` section of base.yaml.
+
+extractor:
+  name: acoustic
+  # The MFCC block is computed by the `mfcc` extractor with these keys; the
+  # column layout fixes them (n_mfcc = 20, c0 dropped), see configs/extractors/mfcc.yaml.
+  n_mfcc: 20
+  drop_c0: true
+  delta_width: 9              # librosa.feature.delta window, in frames
+  dim: 141
