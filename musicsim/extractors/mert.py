@@ -190,7 +190,6 @@ class MertExtractor(Extractor):
             model.eval()
             for parameter in model.parameters():
                 parameter.requires_grad_(False)
-            torch.set_grad_enabled(False)
             if device == "cpu":
                 # extract_all already pins this extractor to one process (see
                 # above): let that one process use every core for its matrix
@@ -239,15 +238,22 @@ class MertExtractor(Extractor):
         """One forward pass over ``(B, window_samples)`` windows: ``(B, n_layers,
         hidden_size)`` float32, each layer mean-pooled over time. The pooling
         happens on the device so that only ``B * 13 * 768`` numbers come back.
+
+        Autograd is switched off here, for this pass only, and never for the
+        whole process: a model trained later in the same process (a siamese
+        network on these vectors, say) still gets its gradients.
         """
         import torch
 
         model, _ = self._model_and_target_sr()
         inputs = torch.from_numpy(np.ascontiguousarray(batch)).float().to(self.device)
         use_half = self._precision() == "float16" and self.device != "cpu"
-        with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_half):
-            outputs = model(inputs, output_hidden_states=True)
-        pooled = torch.stack([hidden.float().mean(dim=1) for hidden in outputs.hidden_states], 1)
+        with torch.inference_mode():
+            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_half):
+                outputs = model(inputs, output_hidden_states=True)
+            pooled = torch.stack(
+                [hidden.float().mean(dim=1) for hidden in outputs.hidden_states], 1
+            )
         return pooled.cpu().numpy()
 
     def _release_cuda_cache(self) -> None:

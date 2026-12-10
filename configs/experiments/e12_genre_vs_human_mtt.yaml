@@ -15,9 +15,10 @@
 # on FMA only, so on MTT it also faces a change of domain (no audio above 8 kHz,
 # another catalogue): a lower agreement need not come from its supervision.
 #
-# Order of execution: every learned representation is trained in a process of its
-# own before this run, because loading MERT switches gradients off for the whole
-# process (README, "Running experiments").
+# Training: a learned representation without a checkpoint is trained by this run
+# itself, in the same process as the MERT extraction (MERT switches gradients
+# off only for its own forward passes). Each can also be trained ahead of the
+# run, one at a time (README, "Running experiments").
 
 defaults:
   - ../base.yaml

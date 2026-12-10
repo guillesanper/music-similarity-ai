@@ -740,6 +740,56 @@ def test_real_forward_pools_on_the_device_and_windows_are_independent() -> None:
     np.testing.assert_allclose(together, apart, rtol=1e-5, atol=1e-5)
 
 
+def test_extracting_with_mert_leaves_gradients_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading the model and extracting a clip must not switch autograd off
+    for the whole process: a network trained afterwards in the same process
+    needs it. Goes through the real loading path, with the tiny stand-in served
+    by a fake ``transformers`` module, and checks that the forward pass itself
+    still runs without autograd and returns what it returned before.
+    """
+    torch = pytest.importorskip("torch")
+    assert torch.is_grad_enabled()
+
+    tiny = _tiny_model()
+    tiny_forward = tiny.forward
+    inference_mode_seen: list[bool] = []
+
+    def forward(x, output_hidden_states=False):
+        inference_mode_seen.append(torch.is_inference_mode_enabled())
+        return tiny_forward(x, output_hidden_states=output_hidden_states)
+
+    tiny.forward = forward
+    fake_transformers = SimpleNamespace(
+        AutoModel=SimpleNamespace(from_pretrained=lambda *args, **kwargs: tiny),
+        Wav2Vec2FeatureExtractor=SimpleNamespace(
+            from_pretrained=lambda *args, **kwargs: SimpleNamespace(sampling_rate=8000)
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+    # The CPU path raises torch's thread count for the process; keep this one's.
+    monkeypatch.setattr(torch, "set_num_threads", lambda n: None)
+    clip = np.random.default_rng(4).normal(size=16000).astype(np.float32)  # two 1 s windows
+    monkeypatch.setattr(mert_module.audio, "load_clip", lambda path, config: clip)
+
+    layers = MertExtractor(_config()).compute_layers("unused.mp3")
+
+    assert torch.is_grad_enabled() is True
+    assert inference_mode_seen == [True, True]  # CPU: one window per forward
+    assert not any(parameter.requires_grad for parameter in tiny.parameters())
+    with torch.no_grad():
+        hidden = tiny_forward(torch.from_numpy(clip.reshape(2, 8000))).hidden_states
+        pooled = torch.stack([h.mean(dim=1) for h in hidden], 1).numpy()
+    expected = pooled.mean(axis=0).astype(np.float16)
+    assert layers.shape == (13, 768)
+    np.testing.assert_allclose(
+        layers.astype(np.float32), expected.astype(np.float32), rtol=1e-3, atol=1e-3
+    )
+
+    layer = torch.nn.Linear(3, 1)
+    layer(torch.ones(1, 3)).sum().backward()
+    assert layer.weight.grad is not None
+
+
 @pytest.mark.gpu
 def test_forward_on_cuda_agrees_with_the_cpu() -> None:
     torch = pytest.importorskip("torch")

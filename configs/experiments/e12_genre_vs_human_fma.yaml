@@ -15,9 +15,9 @@
 # mert are computed from metrics/per_query.csv with
 # musicsim.evaluation.deltas.paired_deltas (bootstrap by artist).
 #
-# Order of execution: as for the MTT twin, every learned representation is
-# trained in a process of its own before this run (README, "Running
-# experiments").
+# Training: as for the MTT twin, a learned representation without a checkpoint
+# is trained by this run itself, in the same process as the MERT extraction, or
+# ahead of the run, one at a time (README, "Running experiments").
 
 defaults:
   - ../base.yaml
