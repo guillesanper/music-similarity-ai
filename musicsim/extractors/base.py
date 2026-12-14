@@ -7,11 +7,22 @@ Adding an extractor is writing one class here, decorating it with
 driver every extractor gets for free: it parallelises over items with
 ``joblib``, and turns a per-item exception into a recorded failure rather than
 aborting the whole run — one corrupt file must not lose 7993 good ones.
+
+Some extractors train a model the first time :meth:`Extractor.extract_all` runs
+for a configuration and reuse it afterwards. They set
+:attr:`Extractor.trainable` and say where the model is and how it scored through
+:meth:`Extractor.training_outcome`, which is all ``musicsim train`` needs to
+train one ahead of a run and refuse the extractors that have nothing to train. A
+class attribute rather than a list of names in the command line: a new
+trainable extractor declares itself where it is written.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -20,11 +31,24 @@ from tqdm import tqdm
 
 from musicsim.config import Config
 
-__all__ = ["Extractor"]
+__all__ = ["Extractor", "TrainingOutcome"]
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingOutcome:
+    """Where a trainable extractor keeps its model and how it scored on validation."""
+
+    checkpoint_dir: Path
+    score: float  # the validation score the training selected its model on
+    score_name: str  # what ``score`` is, e.g. "best_recall_at_10"
 
 
 class Extractor(ABC):
     """One feature extractor: how to turn one item into a fixed-width vector."""
+
+    #: Whether :meth:`extract_all` trains a model first (and
+    #: :meth:`training_outcome` reports it). ``musicsim train`` refuses the others.
+    trainable: ClassVar[bool] = False
 
     def __init__(self, config: Config) -> None:
         self.config = config
@@ -38,6 +62,14 @@ class Extractor(ABC):
     def dim(self) -> int:
         """Width of the feature vector this extractor produces."""
         return int(self.config.require("extractor.dim"))
+
+    def training_outcome(self) -> TrainingOutcome:
+        """The model :meth:`extract_all` trained (or reused) for this configuration.
+
+        Only for :attr:`trainable` extractors, which override it; call it after
+        :meth:`extract_all`, whose summaries it reads.
+        """
+        raise NotImplementedError(f"the {self.name!r} extractor trains no model")
 
     @abstractmethod
     def extract_one(self, item_id: int, path: str) -> np.ndarray:

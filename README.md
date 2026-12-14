@@ -191,6 +191,19 @@ musicsim run configs/experiments/e01_mfcc_baseline.yaml -o graph.k=20 -o seed=0
 musicsim show configs/experiments/e01_mfcc_baseline.yaml     # resolve it, run nothing
 ```
 
+A learned representation trains its model the first time a run needs it, and
+later runs only read the checkpoint. `musicsim train` trains one ahead of its
+run, chosen by its label in the experiment or as an extractor by name; its `-o`
+overrides apply on top of that representation, and it prints the checkpoint
+directory and the best validation score. A model already trained is reused, and
+an extractor with nothing to train (`mfcc`, `mert`, `random`, `acoustic`) is
+refused:
+
+```bash
+musicsim train configs/experiments/e12_genre_vs_human_mtt.yaml human_mlp_s0
+musicsim train configs/experiments/e08_model_comparison.yaml --extractor siamese_mel -o seed=0
+```
+
 | Experiment | Question | Outputs |
 |---|---|---|
 | **e01** MFCC baseline | Does the MFCC embedding retrieve same-genre neighbours better than chance? | `metrics/per_query.csv`, `metrics/retrieval.csv`, `metrics/retrieval_per_genre.csv`, `graphs/mfcc/{neighbors.npz, edges.csv, duplicates.csv}` |
@@ -204,14 +217,15 @@ musicsim show configs/experiments/e01_mfcc_baseline.yaml     # resolve it, run n
 e12 trains `human_siamese` the first time it runs, in the same process as the
 rest of the run: MERT switches gradients off only for its own forward passes, so
 a training that follows the extraction gets them as usual. Each learned
-representation can also be trained ahead of the two runs, one label at a time;
-a `musicsim train` command for this is pending, and until then the one-liner
-below does it. Once the MERT layer cache and the checkpoints are in place, both
-runs only read them:
+representation can also be trained ahead of the two runs, one label at a time,
+with `musicsim train`: on MTT it trains the folds, on FMA the final model as
+well. Once the MERT layer cache and the checkpoints are in place, both runs only
+read them:
 
 ```bash
 # optional: once per label human_{mlp,linear}_s{0,1,2}, first on MTT, then on FMA
-python -c "import sys; from musicsim.config import load_config; from musicsim.experiments import extract_stage; from musicsim.representations import parse_representations, spec_config; c = load_config(sys.argv[1]); extract_stage(spec_config(c, next(s for s in parse_representations(c) if s.label == sys.argv[2])))" configs/experiments/e12_genre_vs_human_mtt.yaml human_mlp_s0
+musicsim train configs/experiments/e12_genre_vs_human_mtt.yaml human_mlp_s0
+musicsim train configs/experiments/e12_genre_vs_human_fma.yaml human_mlp_s0
 musicsim run configs/experiments/e12_genre_vs_human_mtt.yaml
 musicsim run configs/experiments/e12_genre_vs_human_fma.yaml
 ```
@@ -467,19 +481,22 @@ Each grid point is one training, in a process of its own. Recall@10 on
 `fma_validation` at the best epoch is `best_recall_at_10` in
 `outputs/checkpoints/<model>-<hash8>/training.json`. The winning values go into
 `configs/extractors/<model>.yaml`, and its seed-0 checkpoint is the seed-0 model
-of e08. Values on the command line are parsed as YAML, so write `1.0e-4`, not
-`1e-4`, which YAML reads as a string:
+of e08. `musicsim train` prints that score when the training ends. Values on
+the command line are parsed as YAML, so write `1.0e-4`, not `1e-4`, which YAML
+reads as a string:
 
 ```bash
-# one grid point; the arguments after the model name are dotted overrides
-python -c "import sys, yaml; from musicsim.config import load_config; from musicsim.experiments import extract_stage; from musicsim.representations import RepresentationSpec, spec_config; extract_stage(spec_config(load_config(sys.argv[1]), RepresentationSpec(sys.argv[2], sys.argv[2], dict((k, yaml.safe_load(v)) for k, v in (a.split('=', 1) for a in sys.argv[3:])))))" configs/experiments/e08_model_comparison.yaml siamese_mel seed=0 extractor.training.margin=0.25 extractor.training.lr=1.0e-4
+# one grid point: the model's configuration file, with the grid values as overrides
+musicsim train configs/experiments/e08_model_comparison.yaml --extractor siamese_mel \
+    -o seed=0 -o extractor.training.margin=0.25 -o extractor.training.lr=1.0e-4
 ```
 
 Training needs a GPU in practice: one full training of a spectrogram model
 takes about 25 hours on a CPU (about 15 minutes per epoch, at most 100 epochs).
 After the grid, every trained label of e08 (`<model>_s{0,1,2}`) is trained the
-same way as in e12, with the one-line command of
-[Running experiments](#running-experiments), and then:
+same way as in e12, by its label (for example
+`musicsim train configs/experiments/e08_model_comparison.yaml siamese_mel_s1`),
+and then:
 
 ```bash
 musicsim run configs/experiments/e08_model_comparison.yaml

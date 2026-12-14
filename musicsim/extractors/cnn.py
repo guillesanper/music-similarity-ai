@@ -97,12 +97,13 @@ from musicsim import paths
 from musicsim.audio import AudioError, load_or_compute_melspec, melspec_cache_dir
 from musicsim.config import Config, ConfigError, compose, config_hash
 from musicsim.extractors import vector_siamese
-from musicsim.extractors.base import Extractor
+from musicsim.extractors.base import Extractor, TrainingOutcome
 from musicsim.extractors.vector_siamese import (
     RESOLVED_CONFIG,
     TRAINING_SUMMARY,
     collapse_diagnostics,
     module_device,
+    read_training_outcome,
     training_device,
 )
 from musicsim.graphs.duplicates import NEAR_DUP_SIM, duplicate_groups, near_duplicate_pairs
@@ -420,6 +421,8 @@ class SpectrogramModelExtractor(Extractor):
     (:meth:`make_task`); everything else is shared.
     """
 
+    trainable = True
+
     @abstractmethod
     def build_model(self, n_classes: int, generator: torch.Generator) -> nn.Module:
         """The untrained network; ``n_classes`` is the number of training genres."""
@@ -521,6 +524,10 @@ class SpectrogramModelExtractor(Extractor):
             }
         )
         return paths.checkpoints_dir(f"{self.name}-{key[:8]}")
+
+    def training_outcome(self) -> TrainingOutcome:
+        """The model's checkpoint directory and its best validation Recall@10."""
+        return read_training_outcome(self.checkpoint_dir())
 
     def _check_dim(self) -> None:
         from musicsim.training.models import EMBEDDING_DIM

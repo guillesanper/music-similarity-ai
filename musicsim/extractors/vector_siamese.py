@@ -104,10 +104,10 @@ import numpy as np
 import pandas as pd
 
 from musicsim import paths
-from musicsim.config import Config, compose, config_hash
+from musicsim.config import Config, ConfigError, compose, config_hash
 from musicsim.devices import resolve_device
 from musicsim.evaluation.representation import effective_rank, mean_cosine
-from musicsim.extractors.base import Extractor
+from musicsim.extractors.base import Extractor, TrainingOutcome
 from musicsim.graphs.duplicates import NEAR_DUP_SIM, duplicate_groups, near_duplicate_pairs
 from musicsim.registry import register_extractor
 from musicsim.relevance.base import label_codes
@@ -129,6 +129,7 @@ __all__ = [
     "VectorSiameseExtractor",
     "collapse_diagnostics",
     "module_device",
+    "read_training_outcome",
     "standardize_on_training",
     "training_device",
 ]
@@ -177,6 +178,9 @@ _FIT_ON_DEFAULT = _TRAINING_SPLIT
 #: Suffix of the temporary file the summary is written to before renaming.
 _PARTIAL_SUFFIX = ".partial"
 
+#: Key of :data:`TRAINING_SUMMARY` with the score the best epoch was chosen on.
+_BEST_SCORE = "best_recall_at_10"
+
 
 # --- pure helpers --------------------------------------------------------------
 def standardize_on_training(features: np.ndarray, is_training: np.ndarray) -> np.ndarray:
@@ -221,6 +225,26 @@ def module_device(module: nn.Module) -> torch.device:
 
     tensor = next(itertools.chain(module.parameters(), module.buffers()), None)
     return tensor.device if tensor is not None else torch.device("cpu")
+
+
+def read_training_outcome(out_dir: Path) -> TrainingOutcome:
+    """The checkpoint directory ``out_dir`` and the best validation Recall@10 of its run.
+
+    Read from :data:`TRAINING_SUMMARY`, which the siamese heads and the
+    spectrogram models write when their training finishes.
+    """
+    summary_path = out_dir / TRAINING_SUMMARY
+    if not summary_path.is_file():
+        raise ConfigError(
+            f"no {TRAINING_SUMMARY} in {paths.relative_to_repo(out_dir)}: the model of this "
+            "configuration has not finished training"
+        )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    return TrainingOutcome(
+        checkpoint_dir=out_dir,
+        score=float(summary[_BEST_SCORE]),
+        score_name=_BEST_SCORE,
+    )
 
 
 def collapse_diagnostics(embeddings: np.ndarray) -> dict[str, Any]:
@@ -307,6 +331,8 @@ class VectorContrastiveTask:
 class VectorSiameseExtractor(Extractor):
     """Trains (once per configuration) and applies a siamese head over cached vectors."""
 
+    trainable = True
+
     def extract_one(self, item_id: int, path: str) -> np.ndarray:
         raise NotImplementedError(
             f"the {self.name!r} extractor embeds the whole index at once (its input "
@@ -374,6 +400,10 @@ class VectorSiameseExtractor(Extractor):
     def input_config(self) -> Config:
         """The configuration of the input extractor, overrides applied."""
         return _input_config(self.config)
+
+    def training_outcome(self) -> TrainingOutcome:
+        """The head's checkpoint directory and its best validation Recall@10."""
+        return read_training_outcome(self.checkpoint_dir())
 
     def checkpoint_dir(self) -> Path:
         """``paths.checkpoints_dir("<name>-<hash8>")`` of this configuration.
@@ -514,7 +544,7 @@ class VectorSiameseExtractor(Extractor):
         summary = {
             "n_parameters": count_parameters(model),
             "best_epoch": result.best_epoch,
-            "best_recall_at_10": result.best_score,
+            _BEST_SCORE: result.best_score,
             "epochs": result.epochs,
             "stopped_early": result.stopped_early,
             "device": result.device,

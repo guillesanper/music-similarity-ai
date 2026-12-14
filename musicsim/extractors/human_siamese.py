@@ -108,7 +108,7 @@ import pandas as pd
 from musicsim import paths
 from musicsim.config import Config, ConfigError, compose, config_hash
 from musicsim.datasets.mtt_folds import constraint_folds
-from musicsim.extractors.base import Extractor
+from musicsim.extractors.base import Extractor, TrainingOutcome
 from musicsim.extractors.vector_siamese import (
     RESOLVED_CONFIG,
     module_device,
@@ -155,6 +155,9 @@ FINAL_DIR = "final"
 
 #: Summary of the final model; written last.
 FINAL_SUMMARY = "final.json"
+
+#: Key of :data:`FINAL_SUMMARY` with the agreement the final model's epoch was chosen on.
+_FINAL_SCORE = "held_out_agreement"
 
 #: Corpus directory of MagnaTagATune, the only one with similarity constraints.
 _MTT_DIRECTORY = "mtt"
@@ -250,6 +253,8 @@ class _CrossValidation:
 class HumanSiameseExtractor(Extractor):
     """Trains (once per configuration) heads on MTT's constraints and applies them."""
 
+    trainable = True
+
     def extract_one(self, item_id: int, path: str) -> np.ndarray:
         raise NotImplementedError(
             f"the {self.name!r} extractor embeds the whole index at once (its models "
@@ -314,6 +319,31 @@ class HumanSiameseExtractor(Extractor):
             }
         )
         return paths.checkpoints_dir(f"{self.name}-{key[:8]}")
+
+    def training_outcome(self) -> TrainingOutcome:
+        """The checkpoint directory and the validation agreement its models were chosen on.
+
+        On MTT only the folds are trained: the mean over the folds of the inner
+        agreement of the point each fold chose. On another corpus the final
+        model is trained too: its agreement on the constraints it holds out.
+        """
+        from musicsim.training.constraints import SELECTION_FILE, VAL_AGREEMENT
+
+        mtt = self.mtt_config()
+        out_dir = self.checkpoint_dir(mtt)
+        if self.config.require("dataset.directory") != _MTT_DIRECTORY:
+            final = _finished_summary(out_dir / FINAL_DIR / FINAL_SUMMARY)
+            return TrainingOutcome(out_dir, float(final[_FINAL_SCORE]), _FINAL_SCORE)
+
+        cross_validation = _finished_summary(out_dir / CROSS_VALIDATION_SUMMARY)
+        n_folds = int(cross_validation["n_folds"])
+        scores = []
+        for fold in range(n_folds):
+            selection = pd.read_csv(out_dir / f"fold_{fold}" / SELECTION_FILE)
+            scores.append(float(selection.loc[selection["chosen"], VAL_AGREEMENT].iloc[0]))
+        return TrainingOutcome(
+            out_dir, float(np.mean(scores)), f"mean {VAL_AGREEMENT} over {n_folds} folds"
+        )
 
     def settings(self) -> ConstraintTrainingSettings:
         """Architecture, grid and loop settings of every fold, from ``extractor``."""
@@ -530,7 +560,7 @@ class HumanSiameseExtractor(Extractor):
                 "epochs": result.epochs,
                 "stopped_early": result.stopped_early,
                 "device": result.device,
-                "held_out_agreement": result.best_score,
+                _FINAL_SCORE: result.best_score,
                 "train_agreement": float(curve[TRAIN_AGREEMENT].iloc[result.best_epoch - 1]),
             },
         )
@@ -629,6 +659,16 @@ def _project(model: nn.Module, features: np.ndarray) -> np.ndarray:
         embeddings = model(inputs).detach().cpu().numpy()
     model.train(was_training)
     return embeddings.astype(np.float32, copy=False)
+
+
+def _finished_summary(path: Path) -> dict[str, Any]:
+    """The summary at ``path``, written last by the training it describes."""
+    if not path.is_file():
+        raise ConfigError(
+            f"no {path.name} in {paths.relative_to_repo(path.parent)}: the models of this "
+            "configuration have not finished training"
+        )
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _write_summary(path: Path, summary: dict[str, Any]) -> None:
