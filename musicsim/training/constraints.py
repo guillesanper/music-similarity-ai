@@ -58,7 +58,14 @@ batches, and differs from the others only in its hyperparameters.
 * :data:`~musicsim.training.train.BEST_CHECKPOINT` and
   :data:`~musicsim.training.train.CURVE_FILE`, copies of the chosen point's;
 * :data:`FOLD_SUMMARY`, written last: the settings, the chosen point, the number
-  of parameters and the sizes of every part of the split.
+  of parameters, the device it trained on and the sizes of every part of the
+  split.
+
+**Device.** :func:`train_fold` trains every grid point on its ``device`` (any
+value of :func:`musicsim.devices.resolve_device`; the caller passes
+``runtime.training_device``). :class:`ConstraintTask` and
+:class:`AgreementValidator` feed the model tensors on its own device and score
+NumPy arrays on the CPU, and the returned models stay on the device.
 
 Running :func:`train_fold` again on the same directory resumes every grid point
 from its last checkpoint and ends in the same result.
@@ -66,6 +73,7 @@ from its last checkpoint and ends in the same result.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import shutil
@@ -218,7 +226,7 @@ class ConstraintTask:
         triples = self._triples[batch]
         clips, inverse = np.unique(triples.ravel(), return_inverse=True)
         inverse = inverse.reshape(triples.shape)
-        embeddings = model(torch.from_numpy(self._features[clips]))
+        embeddings = model(torch.from_numpy(self._features[clips]).to(_model_device(model)))
         return constraint_triplet_loss(
             embeddings, inverse[:, 0], inverse[:, 1], inverse[:, 2], margin=self.margin
         )
@@ -337,6 +345,7 @@ def train_fold(
     settings: ConstraintTrainingSettings,
     seed: int,
     out_dir: Path,
+    device: str = "cpu",
 ) -> FoldResult:
     """Train every grid point on the training side of ``test_fold`` and keep the best.
 
@@ -344,7 +353,8 @@ def train_fold(
     ``constraints`` has the columns ``anchor``, ``pos``, ``neg`` and
     ``triplet_id``, and ``folds`` (from
     :func:`~musicsim.datasets.mtt_folds.constraint_folds`) is aligned with its
-    index. See the module docstring for the selection, the seeds and the files.
+    index. The models train on ``device`` and the chosen one is returned there.
+    See the module docstring for the selection, the seeds and the files.
     """
     outer_training, test = _outer_split(constraints, folds, test_fold)
     inner = constraint_folds(
@@ -372,6 +382,7 @@ def train_fold(
     out_dir = Path(out_dir)
     rows: list[dict[str, Any]] = []
     models: list[nn.Module] = []
+    devices: list[str] = []
     for point in settings.grid:
         run_dir = out_dir / _INNER_DIR / point.label
         model = _build_model(clip_features.shape[1], settings, seed, test_fold)
@@ -395,6 +406,7 @@ def train_fold(
             run_dir,
             seed=task_seed,
             resume=(run_dir / LAST_CHECKPOINT).is_file(),
+            device=device,
         )
         curve = pd.read_csv(run_dir / CURVE_FILE)
         rows.append(
@@ -416,6 +428,7 @@ def train_fold(
             result.best_epoch,
         )
         models.append(model)
+        devices.append(result.device)
 
     selection = pd.DataFrame(rows)
     # argmax returns the first maximum: ties go to the first point in grid order.
@@ -432,6 +445,7 @@ def train_fold(
             "settings": asdict(settings),
             "chosen": {"point": chosen.label, **asdict(chosen)},
             "n_parameters": n_parameters,
+            "device": devices[best],
             "inner_validation_fold": INNER_VALIDATION_FOLD,
             "n_training_constraints": len(inner_training),
             "n_inner_constraints": len(inner_validation),
@@ -498,13 +512,24 @@ def _write_summary(path: Path, summary: dict[str, Any]) -> None:
 
 # --- helpers -------------------------------------------------------------------
 def _project(model: nn.Module, features: np.ndarray) -> np.ndarray:
-    """``model``'s ``float32`` embeddings of ``features``, in evaluation mode."""
+    """``model``'s ``float32`` embeddings of ``features``, in evaluation mode, on the CPU.
+
+    The forward pass runs on the model's device (:func:`_model_device`).
+    """
     was_training = model.training
     model.eval()
+    device = _model_device(model)
+    inputs = torch.from_numpy(np.asarray(features, dtype=np.float32)).to(device)
     with torch.no_grad():
-        embeddings = model(torch.from_numpy(np.asarray(features, dtype=np.float32))).numpy()
+        embeddings = model(inputs).detach().cpu().numpy()
     model.train(was_training)
     return embeddings.astype(np.float32, copy=False)
+
+
+def _model_device(model: nn.Module) -> torch.device:
+    """Device of ``model``'s first parameter or buffer; the CPU for a model with neither."""
+    tensor = next(itertools.chain(model.parameters(), model.buffers()), None)
+    return tensor.device if tensor is not None else torch.device("cpu")
 
 
 def _positions_of(ids: np.ndarray, wanted: np.ndarray) -> np.ndarray:

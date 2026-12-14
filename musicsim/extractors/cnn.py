@@ -61,10 +61,19 @@ spectrogram cache directory (which hashes the ``audio`` and ``spectrogram``
 settings). :data:`~musicsim.extractors.vector_siamese.TRAINING_SUMMARY`, written
 last, marks a finished run, which is then only loaded; without it an existing
 :data:`~musicsim.training.train.LAST_CHECKPOINT` is resumed. The summary records
-the number of trainable parameters and the collapse diagnostics of the
-validation embedding.
+the number of trainable parameters, the device it trained on and the collapse
+diagnostics of the validation embedding.
 
-Training runs on the CPU, as :func:`musicsim.training.train.train` does for now.
+**Device.** As in :mod:`musicsim.extractors.vector_siamese`: training, a loaded
+model and the clip embeddings all run on
+:func:`~musicsim.extractors.vector_siamese.training_device`
+(``runtime.training_device``, ``cpu`` when absent, outside the checkpoint hash),
+and the embeddings come back as ``float32`` arrays on the CPU. A
+:class:`SpectrogramTask` builds its crops on the device given to
+:meth:`SpectrogramTask.to`, which the extractor sets to the training device
+before the loop starts (its subclasses' losses take the crops from
+:meth:`SpectrogramTask.crops` without seeing the device).
+
 ``torch`` is imported inside the methods, so registering these extractors does
 not require the optional ``[dl]`` extra.
 """
@@ -93,6 +102,8 @@ from musicsim.extractors.vector_siamese import (
     RESOLVED_CONFIG,
     TRAINING_SUMMARY,
     collapse_diagnostics,
+    module_device,
+    training_device,
 )
 from musicsim.graphs.duplicates import NEAR_DUP_SIM, duplicate_groups, near_duplicate_pairs
 from musicsim.registry import register_extractor
@@ -284,10 +295,13 @@ def embed_clips(
     """``(len(positions), dims)`` mean backbone output over each clip's crops, not normalised.
 
     Runs ``backbone`` as it is (the caller sets evaluation mode), without
-    gradients, :data:`ITEMS_PER_FORWARD` clips at a time.
+    gradients, :data:`ITEMS_PER_FORWARD` clips at a time, on its own device
+    (:func:`~musicsim.extractors.vector_siamese.module_device`); the result is on
+    the CPU.
     """
     import torch
 
+    device = module_device(backbone)
     outputs: list[np.ndarray] = []
     chunks = range(0, len(positions), ITEMS_PER_FORWARD)
     for start in tqdm(chunks, desc="embedding", unit="chunk", disable=not progress):
@@ -296,8 +310,9 @@ def embed_clips(
             for p in positions[start : start + ITEMS_PER_FORWARD]
         ]
         counts = [len(c) for c in crops]
+        inputs = torch.from_numpy(np.concatenate(crops)).to(device)
         with torch.no_grad():
-            embedded = backbone(torch.from_numpy(np.concatenate(crops))).numpy()
+            embedded = backbone(inputs).detach().cpu().numpy()
         bounds = np.cumsum([0, *counts])
         outputs += [embedded[a:b].mean(axis=0) for a, b in pairwise(bounds)]
     return np.stack(outputs).astype(np.float32, copy=False)
@@ -312,7 +327,8 @@ class SpectrogramTask(ABC):
     ``validation_positions``, in the order of the
     :class:`~musicsim.training.train.ValidationSet`. ``backbone`` maps the
     trained network to the module whose output is the embedding. Subclasses
-    define :meth:`loss`.
+    define :meth:`loss`. :attr:`device` is where :meth:`crops` puts the crops
+    (``"cpu"`` until :meth:`to` says otherwise); it must be the model's device.
     """
 
     def __init__(
@@ -345,13 +361,22 @@ class SpectrogramTask(ABC):
         self.p = int(p)
         self.k = int(k)
         self._backbone = backbone
+        self.device = "cpu"
+
+    def to(self, device: str) -> SpectrogramTask:
+        """Build the crops on ``device`` (the model's) from now on; returns the task."""
+        self.device = str(device)
+        return self
 
     def batches(self, rng: np.random.Generator) -> PKSampler:
         """One epoch of PxK batches, drawn from the loop's generator."""
         return PKSampler(self._labels, self._artists, p=self.p, k=self.k, generator=rng)
 
     def crops(self, batch: np.ndarray, rng: np.random.Generator) -> torch.Tensor:
-        """One random training crop of each item of ``batch``, drawn from ``rng``."""
+        """One random training crop of each item of ``batch``, drawn from ``rng``.
+
+        The crops are on :attr:`device`.
+        """
         import torch
 
         dataset = MelCropDataset(
@@ -360,7 +385,7 @@ class SpectrogramTask(ABC):
             crop_frames=self.crop_frames,
             generator=rng,
         )
-        return torch.from_numpy(dataset[batch])
+        return torch.from_numpy(dataset[batch]).to(self.device)
 
     @abstractmethod
     def loss(self, model: nn.Module, batch: np.ndarray, rng: np.random.Generator) -> torch.Tensor:
@@ -382,7 +407,8 @@ class ClassificationTask(SpectrogramTask):
         from musicsim.training.losses import cross_entropy_loss
 
         logits = model(self.crops(batch, rng))
-        return cross_entropy_loss(logits, torch.from_numpy(self._labels[batch].astype(np.int64)))
+        targets = torch.from_numpy(self._labels[batch].astype(np.int64)).to(logits.device)
+        return cross_entropy_loss(logits, targets)
 
 
 # --- the extractors ----------------------------------------------------------------
@@ -528,14 +554,17 @@ class SpectrogramModelExtractor(Extractor):
         split = items[_SPLIT_COLUMN].to_numpy()
         train_rows = np.flatnonzero(split == _TRAINING_SPLIT)
         genres = label_codes(items[_GENRE_COLUMN].iloc[train_rows])
+        device = training_device(self.config)
         model = self._new_model(len(np.unique(genres)))
         logger.info("%s: %d trainable parameters", self.name, count_parameters(model))
 
         out_dir = self.checkpoint_dir()
         if (out_dir / TRAINING_SUMMARY).is_file():
             logger.info("%s: using the trained model in %s", self.name, out_dir)
-            model.load_state_dict(torch.load(out_dir / BEST_CHECKPOINT, weights_only=True))
-            return model
+            model.load_state_dict(
+                torch.load(out_dir / BEST_CHECKPOINT, weights_only=True, map_location="cpu")
+            )
+            return model.to(device)
 
         val_rows = np.flatnonzero(split == _VALIDATION_SPLIT)
         if len(val_rows) == 0:
@@ -543,7 +572,7 @@ class SpectrogramModelExtractor(Extractor):
                 f"no {_VALIDATION_SPLIT!r} item to select the epoch on; the index's "
                 f"{_SPLIT_COLUMN!r} column holds {sorted(set(split))}"
             )
-        self._train(training, model, scan, items, train_rows, genres, val_rows, out_dir)
+        self._train(training, model, scan, items, train_rows, genres, val_rows, out_dir, device)
         return model
 
     def _train(
@@ -556,8 +585,9 @@ class SpectrogramModelExtractor(Extractor):
         genres: np.ndarray,
         val_rows: np.ndarray,
         out_dir: Path,
+        device: str,
     ) -> None:
-        """Train ``model`` (resuming an interrupted run) and write the summary."""
+        """Train ``model`` on ``device`` (resuming an interrupted run) and write the summary."""
         from musicsim.training.models import count_parameters
         from musicsim.training.train import (
             LAST_CHECKPOINT,
@@ -579,7 +609,7 @@ class SpectrogramModelExtractor(Extractor):
             genres,
             items[_ARTIST_COLUMN].to_numpy()[train_rows],
             val_rows,
-        )
+        ).to(device)
         settings = TrainingSettings(
             lr=float(self.config.require("extractor.training.lr")),
             max_epochs=self.config.require("extractor.training.max_epochs"),
@@ -606,6 +636,7 @@ class SpectrogramModelExtractor(Extractor):
             out_dir,
             seed=int(self.config.require("seed")),
             resume=resume,
+            device=device,
         )
 
         diagnostics = collapse_diagnostics(self._project(model, spectrograms, val_rows))
@@ -615,6 +646,7 @@ class SpectrogramModelExtractor(Extractor):
             "best_recall_at_10": result.best_score,
             "epochs": result.epochs,
             "stopped_early": result.stopped_early,
+            "device": result.device,
             "n_training_items": len(train_rows),
             "n_validation_items": len(val_rows),
             "crop_frames": self.crop_frames(),
@@ -640,7 +672,7 @@ class SpectrogramModelExtractor(Extractor):
         *,
         progress: bool = False,
     ) -> np.ndarray:
-        """Unit-norm ``float32`` clip embeddings of ``positions``, in evaluation mode."""
+        """Unit-norm ``float32`` clip embeddings of ``positions`` on the CPU, in evaluation mode."""
         was_training = model.training
         model.eval()
         embedded = embed_clips(

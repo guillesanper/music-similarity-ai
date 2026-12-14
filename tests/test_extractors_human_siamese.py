@@ -221,7 +221,9 @@ def _fake_folds(monkeypatch, make_model) -> list[int]:
     """Replace the training of a fold by ``make_model(test_fold)``; returns the folds asked."""
     asked: list[int] = []
 
-    def fake(features, ids, constraints, folds, *, test_fold, settings, seed, out_dir):
+    def fake(
+        features, ids, constraints, folds, *, test_fold, settings, seed, out_dir, device="cpu"
+    ):
         asked.append(test_fold)
         selection = pd.DataFrame(
             {"point": [point.label for point in settings.grid], VAL_AGREEMENT: 0.5}

@@ -82,6 +82,12 @@ the same folds:
 Everything is resumed: the training loop skips the epochs already run, so a
 second extraction reloads every model and ends in the same vectors.
 
+**Device.** The models of the folds and the final model train, and the clips are
+projected, on :func:`~musicsim.extractors.vector_siamese.training_device`
+(``runtime.training_device``, ``cpu`` when absent, outside the hash above); the
+vectors come back as ``float32`` arrays on the CPU. ``fold.json`` and
+:data:`FINAL_SUMMARY` record the device.
+
 ``torch`` is imported inside the methods, like in :mod:`musicsim.extractors.mert`,
 so registering this extractor does not require the optional ``[dl]`` extra.
 """
@@ -103,7 +109,12 @@ from musicsim import paths
 from musicsim.config import Config, ConfigError, compose, config_hash
 from musicsim.datasets.mtt_folds import constraint_folds
 from musicsim.extractors.base import Extractor
-from musicsim.extractors.vector_siamese import RESOLVED_CONFIG, standardize_on_training
+from musicsim.extractors.vector_siamese import (
+    RESOLVED_CONFIG,
+    module_device,
+    standardize_on_training,
+    training_device,
+)
 from musicsim.registry import DATASETS, load_plugins, register_extractor
 from musicsim.seeding import derive_seed, generator
 
@@ -328,6 +339,7 @@ class HumanSiameseExtractor(Extractor):
         seed = int(self.config.require("seed"))
         settings = self.settings()
         n_folds = int(self.config.require("extractor.folds.n_folds"))
+        device = training_device(self.config)
 
         inputs, ids, _ = _cached_input(mtt, mtt_index)
         features = standardize_on_training(inputs, np.ones(len(ids), dtype=bool))
@@ -360,6 +372,7 @@ class HumanSiameseExtractor(Extractor):
                 settings=settings,
                 seed=seed,
                 out_dir=out_dir / f"fold_{fold}",
+                device=device,
             )
             for fold in range(n_folds)
         ]
@@ -498,6 +511,7 @@ class HumanSiameseExtractor(Extractor):
             out_dir,
             seed=derive_seed(seed, "constraints", "final"),
             resume=(out_dir / LAST_CHECKPOINT).is_file(),
+            device=training_device(self.config),
         )
 
         curve = pd.read_csv(out_dir / CURVE_FILE)
@@ -515,6 +529,7 @@ class HumanSiameseExtractor(Extractor):
                 "best_epoch": result.best_epoch,
                 "epochs": result.epochs,
                 "stopped_early": result.stopped_early,
+                "device": result.device,
                 "held_out_agreement": result.best_score,
                 "train_agreement": float(curve[TRAIN_AGREEMENT].iloc[result.best_epoch - 1]),
             },
@@ -599,13 +614,19 @@ def _clip_folds(constraints: pd.DataFrame, folds: pd.Series) -> pd.Series:
 
 
 def _project(model: nn.Module, features: np.ndarray) -> np.ndarray:
-    """``model``'s ``float32`` embeddings of ``features``, in evaluation mode."""
+    """``model``'s ``float32`` embeddings of ``features``, in evaluation mode, on the CPU.
+
+    The forward pass runs on
+    :func:`~musicsim.extractors.vector_siamese.module_device` of the model.
+    """
     import torch
 
     was_training = model.training
     model.eval()
+    device = module_device(model)
+    inputs = torch.from_numpy(np.asarray(features, dtype=np.float32)).to(device)
     with torch.no_grad():
-        embeddings = model(torch.from_numpy(np.asarray(features, dtype=np.float32))).numpy()
+        embeddings = model(inputs).detach().cpu().numpy()
     model.train(was_training)
     return embeddings.astype(np.float32, copy=False)
 

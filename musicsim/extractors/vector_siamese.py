@@ -69,7 +69,16 @@ that trained the head, its ``dataset`` the training corpus's) and
 and a later extraction only loads :data:`~musicsim.training.train.BEST_CHECKPOINT`.
 A directory with :data:`~musicsim.training.train.LAST_CHECKPOINT` but no summary
 is an interrupted run, and is resumed. The summary records the number of trainable
-parameters, how the run ended and the collapse diagnostics below.
+parameters, how the run ended, the device it trained on and the collapse
+diagnostics below.
+
+**Device.** :func:`training_device` reads ``runtime.training_device`` (``cpu``
+when absent), the same for every trainable extractor. It is a ``runtime``
+setting, outside the checkpoint hash, because it is an execution choice: the
+same configuration trained on the CPU or on a GPU shares one checkpoint
+directory. The head trains there, a loaded head is moved there, and the
+projections run there, handing back ``float32`` arrays on the CPU. The CPU and a
+GPU do not agree bit for bit, so the summary records the device.
 
 **Collapse diagnostics.** A metric loss can be satisfied by an embedding that uses
 very few directions; recall on eight genres would not show it. After training,
@@ -85,6 +94,7 @@ so registering this extractor does not require the optional ``[dl]`` extra.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 from pathlib import Path
@@ -95,6 +105,7 @@ import pandas as pd
 
 from musicsim import paths
 from musicsim.config import Config, compose, config_hash
+from musicsim.devices import resolve_device
 from musicsim.evaluation.representation import effective_rank, mean_cosine
 from musicsim.extractors.base import Extractor
 from musicsim.graphs.duplicates import NEAR_DUP_SIM, duplicate_groups, near_duplicate_pairs
@@ -112,11 +123,14 @@ __all__ = [
     "MIN_EFFECTIVE_RANK",
     "RESOLVED_CONFIG",
     "TRAINING_CORPUS",
+    "TRAINING_DEVICE_KEY",
     "TRAINING_SUMMARY",
     "VectorContrastiveTask",
     "VectorSiameseExtractor",
     "collapse_diagnostics",
+    "module_device",
     "standardize_on_training",
+    "training_device",
 ]
 
 logger = logging.getLogger(__name__)
@@ -129,6 +143,12 @@ RESOLVED_CONFIG = "config.resolved.yaml"
 
 #: The corpus configuration the head is trained under, whatever corpus it is applied to.
 TRAINING_CORPUS = paths.REPO_ROOT / "configs" / "datasets" / "fma_small.yaml"
+
+#: Setting naming the device the trainable extractors train and project on.
+TRAINING_DEVICE_KEY = "runtime.training_device"
+
+#: Device used when :data:`TRAINING_DEVICE_KEY` is absent.
+_DEFAULT_TRAINING_DEVICE = "cpu"
 
 #: An embedding whose effective rank is at most this is reported as collapsed
 #: (this project's choice).
@@ -178,6 +198,29 @@ def standardize_on_training(features: np.ndarray, is_training: np.ndarray) -> np
     std = features[is_training].std(axis=0)
     std[std == 0] = 1.0
     return ((features - mean) / std).astype(np.float32)
+
+
+def training_device(config: Config) -> str:
+    """``config``'s ``runtime.training_device``, resolved: ``"cpu"``, ``"cuda"`` or ``"cuda:N"``.
+
+    ``cpu`` when the setting is absent; asking for CUDA without CUDA is a
+    :class:`~musicsim.config.ConfigError`, never a silent fall back to the CPU.
+    """
+    return resolve_device(
+        config.get(TRAINING_DEVICE_KEY, _DEFAULT_TRAINING_DEVICE), key=TRAINING_DEVICE_KEY
+    )
+
+
+def module_device(module: nn.Module) -> torch.device:
+    """Device of ``module``'s first parameter or buffer; the CPU for a module with neither.
+
+    Where the inference of the trainable extractors feeds its inputs: a trained
+    network has parameters, but a fixed map (a test double, a baseline) may not.
+    """
+    import torch
+
+    tensor = next(itertools.chain(module.parameters(), module.buffers()), None)
+    return tensor.device if tensor is not None else torch.device("cpu")
 
 
 def collapse_diagnostics(embeddings: np.ndarray) -> dict[str, Any]:
@@ -249,7 +292,8 @@ class VectorContrastiveTask:
         first, second, is_positive = contrastive_pairs(
             self._labels[batch], self._artists[batch], generator=rng
         )
-        embeddings = model(torch.from_numpy(self._features[batch]))
+        device = next(model.parameters()).device
+        embeddings = model(torch.from_numpy(self._features[batch]).to(device))
         return contrastive_loss(embeddings, first, second, is_positive, margin=self.margin)
 
     def embed_validation(self, model: nn.Module) -> np.ndarray:
@@ -380,14 +424,18 @@ class VectorSiameseExtractor(Extractor):
         from musicsim.training.models import count_parameters
         from musicsim.training.train import BEST_CHECKPOINT
 
+        device = training_device(self.config)
         model = self._build_model(features.shape[1])
         logger.info("%s: %d trainable parameters", self.name, count_parameters(model))
         out_dir = self.checkpoint_dir()
         if (out_dir / TRAINING_SUMMARY).is_file():
             logger.info("%s: using the trained head in %s", self.name, out_dir)
-            model.load_state_dict(torch.load(out_dir / BEST_CHECKPOINT, weights_only=True))
+            model.load_state_dict(
+                torch.load(out_dir / BEST_CHECKPOINT, weights_only=True, map_location="cpu")
+            )
+            model.to(device)
         else:
-            self._train(training, model, features, ids, items, out_dir)
+            self._train(training, model, features, ids, items, out_dir, device)
         return model
 
     def _train(
@@ -398,8 +446,9 @@ class VectorSiameseExtractor(Extractor):
         ids: np.ndarray,
         items: pd.DataFrame,
         out_dir: Path,
+        device: str,
     ) -> None:
-        """Train ``model`` (resuming an interrupted run) and write the summary."""
+        """Train ``model`` on ``device`` (resuming an interrupted run) and write the summary."""
         from musicsim.embeddings import features_cache_dir
         from musicsim.training.models import count_parameters
         from musicsim.training.train import (
@@ -458,6 +507,7 @@ class VectorSiameseExtractor(Extractor):
             out_dir,
             seed=int(self.config.require("seed")),
             resume=resume,
+            device=device,
         )
 
         diagnostics = collapse_diagnostics(_project(model, val_features))
@@ -467,6 +517,7 @@ class VectorSiameseExtractor(Extractor):
             "best_recall_at_10": result.best_score,
             "epochs": result.epochs,
             "stopped_early": result.stopped_early,
+            "device": result.device,
             "n_training_items": len(train_rows),
             "n_validation_items": len(val_rows),
             "input_features": features_cache_dir(_input_config(training)).name,
@@ -552,13 +603,18 @@ def _exclusion_groups(features: np.ndarray, ids: np.ndarray) -> np.ndarray:
 
 
 def _project(model: nn.Module, features: np.ndarray) -> np.ndarray:
-    """``model``'s ``float32`` embeddings of ``features``, in evaluation mode."""
+    """``model``'s ``float32`` embeddings of ``features``, in evaluation mode, on the CPU.
+
+    The forward pass runs on :func:`module_device` of the model.
+    """
     import torch
 
     was_training = model.training
     model.eval()
+    device = module_device(model)
+    inputs = torch.from_numpy(np.asarray(features, dtype=np.float32)).to(device)
     with torch.no_grad():
-        embeddings = model(torch.from_numpy(np.asarray(features, dtype=np.float32))).numpy()
+        embeddings = model(inputs).detach().cpu().numpy()
     model.train(was_training)
     return embeddings.astype(np.float32, copy=False)
 
