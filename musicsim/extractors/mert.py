@@ -23,7 +23,8 @@ Two things make this extractor different from :mod:`musicsim.extractors.mfcc`:
    ``extract_stage``'s generic ``(N, dim)`` cache ever sees.
 
 3. **Device.** ``extractor.device`` (``auto`` by default) runs the model on a
-   CUDA GPU when there is one and on the CPU otherwise. The CPU path is the
+   CUDA GPU when there is one and on the CPU otherwise (the rules of
+   :func:`musicsim.devices.resolve_device`, shared with training). The CPU path is the
    original one: one 5 s window per forward, one process, one item at a time.
    On a GPU, windows from consecutive items are grouped into batches of
    ``extractor.batch_windows`` and decoded ahead of time on a few threads
@@ -47,7 +48,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
-import re
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -58,6 +58,7 @@ from tqdm import tqdm
 
 from musicsim import audio, paths
 from musicsim.config import Config, ConfigError, config_hash
+from musicsim.devices import resolve_device
 from musicsim.extractors.base import Extractor
 from musicsim.registry import register_extractor
 
@@ -69,33 +70,14 @@ _PRECISIONS = ("float32", "float16")
 
 
 def _resolve_device(config: Config) -> str:
-    """``"cpu"`` or a CUDA device string, from ``extractor.device``.
+    """``"cpu"`` or a CUDA device string, from ``extractor.device`` (``auto`` by default).
 
-    ``auto`` picks CUDA when torch sees a GPU and the CPU otherwise (also when
-    torch is not installed at all; the missing-extra error then surfaces when
-    the model is first needed, as it always has). An explicit ``cuda`` that
-    cannot be honoured is an error rather than a silent fallback.
+    The rules are :func:`musicsim.devices.resolve_device`'s, shared with
+    ``runtime.training_device``: ``auto`` picks CUDA when torch sees a GPU and
+    the CPU otherwise, and an explicit ``cuda`` that cannot be honoured is an
+    error rather than a silent fallback.
     """
-    requested = str(config.get("extractor.device", "auto")).strip().lower()
-    if requested == "cpu":
-        return "cpu"
-    if requested != "auto" and not re.fullmatch(r"cuda(:\d+)?", requested):
-        raise ConfigError(
-            f"extractor.device must be 'auto', 'cpu', 'cuda' or 'cuda:N', got {requested!r}"
-        )
-    try:
-        import torch
-    except ImportError:
-        if requested == "auto":
-            return "cpu"
-        raise ConfigError(
-            f"extractor.device={requested!r} needs torch; install it with `pip install -e '.[dl]'`"
-        ) from None
-    if torch.cuda.is_available():
-        return "cuda" if requested == "auto" else requested
-    if requested == "auto":
-        return "cpu"
-    raise ConfigError(f"extractor.device={requested!r} but torch reports no CUDA device")
+    return resolve_device(config.get("extractor.device", "auto"), key="extractor.device")
 
 
 def _positive_int(config: Config, key: str, default: int) -> int:

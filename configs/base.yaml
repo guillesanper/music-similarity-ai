@@ -87,3 +87,8 @@ runtime:
   n_jobs: -1                  # -1 = every core
   progress: true
   cache: true
+  # Where the learned models train: cpu (default), auto, cuda or cuda:N. Asking
+  # for CUDA without a GPU is an error, never a silent fallback to the CPU. Like
+  # every key here it changes no checkpoint or cache hash; CPU and GPU runs agree
+  # only to float tolerance, and the device used is recorded with the run.
+  # training_device: cpu

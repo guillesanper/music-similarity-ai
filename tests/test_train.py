@@ -1,4 +1,4 @@
-"""Tests for the training loop: overfitting, early stopping, determinism and resuming.
+"""Tests for the training loop: overfitting, early stopping, determinism, resuming and device.
 
 The training data are 64 synthetic tracks: 4 genres x 16 tracks, 4 artists of
 4 tracks per genre, with random feature vectors, so the only way to a low loss
@@ -6,11 +6,13 @@ is to memorise them. The task is the contrastive one (PxK batches, balanced
 pairs, a small :class:`MlpHead`). Validation scores that must be known in
 advance use a single-genre validation set, where every other item is relevant
 and Recall@10 is ``10 / (n - 1)`` whatever the network does. Skipped as a whole
-without the optional deep-learning extra.
+without the optional deep-learning extra; the ``gpu`` tests also need a CUDA
+device.
 """
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +23,7 @@ torch = pytest.importorskip("torch")
 
 from torch import nn  # noqa: E402 (after the torch skip)
 
+from musicsim.config import ConfigError  # noqa: E402
 from musicsim.seeding import derive_seed  # noqa: E402
 from musicsim.training.data import PKSampler, contrastive_pairs  # noqa: E402
 from musicsim.training.losses import contrastive_loss  # noqa: E402
@@ -32,6 +35,7 @@ from musicsim.training.train import (  # noqa: E402
     PATIENCE,
     TrainingSettings,
     ValidationSet,
+    _check_on_device,
     train,
 )
 
@@ -80,6 +84,21 @@ class ContrastiveTask:
 
     def embed_validation(self, model: nn.Module) -> np.ndarray:
         return model(torch.from_numpy(self.validation_features)).numpy()
+
+
+class DeviceContrastiveTask(ContrastiveTask):
+    """:class:`ContrastiveTask` feeding the model on its own device, as a GPU run needs."""
+
+    def loss(self, model: nn.Module, batch: np.ndarray, rng: np.random.Generator) -> torch.Tensor:
+        first, second, is_positive = contrastive_pairs(
+            self.labels[batch], self.artists[batch], generator=rng
+        )
+        inputs = torch.from_numpy(self.features[batch]).to(next(model.parameters()).device)
+        return contrastive_loss(model(inputs), first, second, is_positive, margin=MARGIN)
+
+    def embed_validation(self, model: nn.Module) -> np.ndarray:
+        inputs = torch.from_numpy(self.validation_features).to(next(model.parameters()).device)
+        return model(inputs).detach().cpu().numpy()
 
 
 # --- fixtures and helpers ------------------------------------------------------
@@ -240,6 +259,102 @@ def test_leaves_the_global_torch_state_as_it_was(task, validation, tmp_path):
     assert torch.are_deterministic_algorithms_enabled() == deterministic
 
 
+def test_leaves_cudnn_benchmarking_as_it_was(task, validation, tmp_path, monkeypatch):
+    monkeypatch.setattr(torch.backends.cudnn, "benchmark", True)
+    seen: list[bool] = []
+    original = task.loss
+
+    def _spy(model, batch, rng):
+        seen.append(torch.backends.cudnn.benchmark)
+        return original(model, batch, rng)
+
+    monkeypatch.setattr(task, "loss", _spy)
+    train(_model(), task, validation, _settings(1), tmp_path, seed=SEED)
+
+    assert seen == [False]
+    assert torch.backends.cudnn.benchmark is True
+
+
+# --- device ------------------------------------------------------------------------
+def test_cpu_is_the_default_and_is_recorded(task, validation, tmp_path):
+    result = train(_model(), task, validation, _settings(1), tmp_path, seed=SEED)
+
+    assert result.device == "cpu"
+    last = _load(tmp_path / LAST_CHECKPOINT)
+    assert last["device"] == "cpu"
+    assert "cuda_rng" not in last
+
+
+def test_auto_without_a_gpu_trains_on_the_cpu(task, validation, tmp_path, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    result = train(_model(), task, validation, _settings(1), tmp_path, seed=SEED, device="auto")
+    assert result.device == "cpu"
+
+
+def test_resuming_a_run_saved_elsewhere_warns(task, validation, tmp_path, caplog):
+    train(_model(), task, validation, _settings(1), tmp_path, seed=SEED)
+    last = _load(tmp_path / LAST_CHECKPOINT)
+    last["device"] = "cuda:0"
+    torch.save(last, tmp_path / LAST_CHECKPOINT)
+
+    with caplog.at_level(logging.WARNING, logger="musicsim.training.train"):
+        result = train(_model(), task, validation, _settings(2), tmp_path, seed=SEED, resume=True)
+
+    assert result.epochs == 2
+    assert "run saved on cuda:0" in caplog.text
+
+
+def _assert_all_on_the_cpu(tensors: dict) -> None:
+    for name, tensor in tensors.items():
+        assert tensor.device.type == "cpu", name
+
+
+@pytest.mark.gpu
+def test_trains_on_cuda_and_saves_cpu_checkpoints(features, tmp_path):
+    task = DeviceContrastiveTask(features, features)
+    validation = ValidationSet(np.arange(N_TRACKS), np.arange(N_TRACKS), task.labels)
+    model = _model(dropout=0.2)
+    cuda_state = torch.cuda.get_rng_state()
+
+    result = train(model, task, validation, _settings(2), tmp_path, seed=SEED, device="cuda")
+
+    assert result.device == f"cuda:{torch.cuda.current_device()}"
+    assert all(p.device.type == "cuda" for p in model.parameters())
+    assert torch.equal(torch.cuda.get_rng_state(), cuda_state)
+    # Loaded without map_location: the tensors were saved on the CPU.
+    _assert_all_on_the_cpu(_load(tmp_path / BEST_CHECKPOINT))
+    last = _load(tmp_path / LAST_CHECKPOINT)
+    _assert_all_on_the_cpu(last["model"])
+    for slot in last["optimizer"]["state"].values():
+        _assert_all_on_the_cpu(slot)
+    assert last["device"] == result.device
+    assert "cuda_rng" in last
+    on_cpu = _model(dropout=0.2)
+    on_cpu.load_state_dict(_load(tmp_path / BEST_CHECKPOINT))
+
+
+@pytest.mark.gpu
+def test_resuming_on_cuda_reproduces_an_uninterrupted_run(features, tmp_path):
+    task = DeviceContrastiveTask(features, features)
+    validation = ValidationSet(np.arange(N_TRACKS), np.arange(N_TRACKS), task.labels)
+    whole, split = tmp_path / "whole", tmp_path / "split"
+
+    whole_result = train(
+        _model(dropout=0.2), task, validation, _settings(4), whole, seed=SEED, device="cuda"
+    )
+    train(_model(dropout=0.2), task, validation, _settings(2), split, seed=SEED, device="cuda")
+    resumed = _model(dropout=0.2, init="other")
+    split_result = train(
+        resumed, task, validation, _settings(4), split, seed=SEED, resume=True, device="cuda"
+    )
+
+    assert split_result == whole_result
+    _assert_close_states(
+        _load(split / LAST_CHECKPOINT)["model"], _load(whole / LAST_CHECKPOINT)["model"]
+    )
+    pd.testing.assert_frame_equal(_curve(split), _curve(whole))
+
+
 # --- errors ----------------------------------------------------------------------
 @pytest.mark.parametrize(
     "kwargs",
@@ -273,9 +388,21 @@ def test_validation_set_rejects_invalid_arrays(ids, group, genre, message):
         ValidationSet(ids, group, genre)
 
 
-def test_rejects_a_model_outside_the_cpu(task, validation, tmp_path):
-    with pytest.raises(ValueError, match="CPU only"):
-        train(_model().to("meta"), task, validation, _settings(1), tmp_path, seed=SEED)
+def test_rejects_a_model_left_off_the_training_device():
+    with pytest.raises(ValueError, match=r"needs every tensor of the model there.*meta"):
+        _check_on_device(_model().to("meta"), torch.device("cpu"))
+
+
+def test_rejects_an_unknown_device(task, validation, tmp_path):
+    with pytest.raises(ConfigError, match=r"device must be one of .*got 'tpu'"):
+        train(_model(), task, validation, _settings(1), tmp_path, seed=SEED, device="tpu")
+
+
+def test_cuda_without_a_gpu_is_an_error(task, validation, tmp_path, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(ConfigError, match="no CUDA device"):
+        train(_model(), task, validation, _settings(1), tmp_path, seed=SEED, device="cuda")
+    assert not (tmp_path / LAST_CHECKPOINT).exists()
 
 
 def test_fresh_run_refuses_a_directory_holding_a_run(task, validation, tmp_path):

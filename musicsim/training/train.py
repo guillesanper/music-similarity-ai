@@ -54,17 +54,36 @@ leaves a truncated checkpoint behind.
 
 * one NumPy generator, ``seeding.generator(seed, "training")``, handed to the
   task for everything it samples (PxK batches, contrastive pairs, crops);
-* PyTorch's global CPU generator, which dropout reads and which accepts no
+* PyTorch's global generator of the training device (the CPU's, or the
+  GPU's when training on CUDA), which dropout reads and which accepts no
   generator of its own. The whole loop runs inside
   :func:`torch.random.fork_rng`, seeded with
   ``seeding.derive_seed(seed, "training", "torch")``, so the process's own
-  global state is left as it was.
+  global state is left as it was (on every GPU too, since seeding reaches
+  them all).
 
 Both states are saved in :data:`LAST_CHECKPOINT` after every epoch, which is
-what makes a resumed run reproduce an uninterrupted one bit for bit.
-:func:`torch.use_deterministic_algorithms` is switched on for the duration of
-the loop and restored afterwards. Training runs on the CPU only for now;
-moving it to a GPU also means seeding and saving the CUDA generator.
+what makes a resumed run reproduce an uninterrupted one bit for bit on the
+same device. :func:`torch.use_deterministic_algorithms` is switched on, and
+cuDNN's benchmark mode off, for the duration of the loop; both are restored
+afterwards.
+
+**Device.** ``train(..., device=...)`` takes any value of
+:func:`musicsim.devices.resolve_device` (``cpu`` by default; callers pass
+``runtime.training_device``). The device is an argument rather than a field of
+:class:`TrainingSettings` because the settings are the run's optimisation
+choices, which a resumed run must repeat and which come from the model's
+``extractor:`` section, while the device is an execution choice from
+``runtime:`` that changes no hash: a run started on the CPU may be resumed on
+a GPU (with a warning, as the numbers will then differ in the last bits). The
+loop moves the model to the device before it creates the optimiser and leaves
+it there; tasks and validators feed it tensors on the model's device
+(``next(model.parameters()).device``) and hand NumPy arrays back on the CPU.
+On CUDA, :func:`musicsim.devices.prepare_deterministic_cublas` runs first, as
+deterministic cuBLAS requires. Checkpoints always hold CPU tensors, so a model
+trained on a GPU loads on a machine without one; CPU and GPU kernels do not
+agree bit for bit, so :attr:`TrainingResult.device` records where the run
+trained, for the model's training summary.
 """
 
 from __future__ import annotations
@@ -82,6 +101,7 @@ import pandas as pd
 import torch
 from torch import nn
 
+from musicsim.devices import prepare_deterministic_cublas, resolve_device
 from musicsim.evaluation.retrieval import compute_per_query_metrics
 from musicsim.seeding import derive_seed, generator
 
@@ -167,6 +187,8 @@ class TrainingTask(Protocol):
 
     ``rng`` is the loop's NumPy generator: every random draw of the task must
     come from it, or a resumed run will not reproduce an uninterrupted one.
+    The model may live on a GPU: the task moves the tensors it builds to the
+    model's device, ``next(model.parameters()).device``.
     """
 
     def batches(self, rng: np.random.Generator) -> Iterable[np.ndarray]:
@@ -185,6 +207,8 @@ class EmbeddingTask(TrainingTask, Protocol):
         """``(n_validation, dims)`` embeddings of the :class:`ValidationSet` items, in order.
 
         Called in evaluation mode and without gradients; need not be normalised.
+        The array is on the CPU (``.detach().cpu().numpy()``) whatever the
+        model's device.
         """
         ...
 
@@ -273,13 +297,16 @@ class ValidationSet:
 class TrainingResult:
     """How a run ended. The model passed to :func:`train` holds the best epoch's weights.
 
-    ``best_score`` is the validator's criterion (its first column) at ``best_epoch``.
+    ``best_score`` is the validator's criterion (its first column) at ``best_epoch``;
+    ``device`` is where the run trained (``"cpu"`` or ``"cuda:N"``), for the
+    model's training summary, since CPU and GPU runs differ in the last bits.
     """
 
     best_epoch: int
     best_score: float
     epochs: int
     stopped_early: bool
+    device: str
 
 
 @dataclass
@@ -303,6 +330,7 @@ def train(
     *,
     seed: int,
     resume: bool = False,
+    device: str = "cpu",
 ) -> TrainingResult:
     """Train ``model`` on ``task`` until early stopping or ``settings.max_epochs``.
 
@@ -312,8 +340,15 @@ def train(
     already holds one; ``resume=True`` continues the run saved there instead,
     which must have been started with the same seed, learning rate, weight
     decay, patience and validator columns.
+
+    ``device`` is any value of :func:`musicsim.devices.resolve_device`
+    (``cpu``, ``auto``, ``cuda``, ``cuda:N``); the model is moved there before
+    the optimiser is created and stays there, with the best epoch's weights,
+    after the run. Checkpoints hold CPU tensors whatever the device.
     """
-    _check_on_cpu(model)
+    target = _training_device(device)
+    model.to(target)
+    _check_on_device(model, target)
     columns = _check_columns(validation.columns)
     out_dir = Path(out_dir)
     run_key: dict[str, Any] = {
@@ -340,10 +375,13 @@ def train(
     rng = generator(seed, "training")
     state = _State()
 
-    with _deterministic_algorithms(), torch.random.fork_rng(devices=[]):
+    # torch.manual_seed reseeds every GPU, so every GPU's state is forked.
+    gpus = list(range(torch.cuda.device_count())) if target.type == "cuda" else []
+    logger.info("training on %s", target)
+    with _deterministic_algorithms(), torch.random.fork_rng(devices=gpus):
         torch.manual_seed(derive_seed(seed, "training", "torch"))
         if resume:
-            state = _load_last(out_dir / LAST_CHECKPOINT, run_key, model, optimizer, rng)
+            state = _load_last(out_dir / LAST_CHECKPOINT, run_key, model, optimizer, rng, target)
 
         while state.epoch < settings.max_epochs and state.since_best < settings.patience:
             train_loss = _train_epoch(model, task, optimizer, rng)
@@ -366,9 +404,10 @@ def train(
                 state.best_epoch,
             )
             _write_curve(out_dir / CURVE_FILE, state.curve, columns)
-            _save_last(out_dir / LAST_CHECKPOINT, run_key, model, optimizer, rng, state)
+            _save_last(out_dir / LAST_CHECKPOINT, run_key, model, optimizer, rng, state, target)
 
-    model.load_state_dict(torch.load(out_dir / BEST_CHECKPOINT, weights_only=True))
+    best = torch.load(out_dir / BEST_CHECKPOINT, weights_only=True, map_location="cpu")
+    model.load_state_dict(best)  # copies the CPU tensors into the model, on its device
     stopped_early = state.since_best >= settings.patience
     if stopped_early:
         logger.info(
@@ -381,6 +420,7 @@ def train(
         best_score=state.best_score,
         epochs=state.epoch,
         stopped_early=stopped_early,
+        device=str(target),
     )
 
 
@@ -441,7 +481,7 @@ def _check_columns(columns: tuple[str, ...]) -> tuple[str, ...]:
 
 # --- checkpoints -------------------------------------------------------------
 def _save_best(path: Path, model: nn.Module) -> None:
-    state_dict = model.state_dict()
+    state_dict = _to_cpu(model.state_dict())
     _atomic_write(path, lambda partial: torch.save(state_dict, partial))
 
 
@@ -457,11 +497,13 @@ def _save_last(
     optimizer: torch.optim.Optimizer,
     rng: np.random.Generator,
     state: _State,
+    device: torch.device,
 ) -> None:
     payload = {
         "run": run_key,
-        "model": model.state_dict(),
-        "optimizer": optimizer.state_dict(),
+        "device": str(device),
+        "model": _to_cpu(model.state_dict()),
+        "optimizer": _to_cpu(optimizer.state_dict()),
         "numpy_rng": rng.bit_generator.state,
         "torch_rng": torch.get_rng_state(),
         "epoch": state.epoch,
@@ -470,6 +512,8 @@ def _save_last(
         "since_best": state.since_best,
         "curve": state.curve,
     }
+    if device.type == "cuda":
+        payload["cuda_rng"] = torch.cuda.get_rng_state(device)
     _atomic_write(path, lambda p: torch.save(payload, p))
 
 
@@ -479,18 +523,34 @@ def _load_last(
     model: nn.Module,
     optimizer: torch.optim.Optimizer,
     rng: np.random.Generator,
+    device: torch.device,
 ) -> _State:
-    """Restore weights, optimiser and both random states; return the counters."""
+    """Restore weights, optimiser and the random states; return the counters.
+
+    The checkpoint holds CPU tensors; ``load_state_dict`` copies them onto the
+    device of the model and of its parameters' optimiser state. A run saved on
+    another device is resumed with a warning: it continues correctly but no
+    longer reproduces an uninterrupted run bit for bit.
+    """
     if not path.exists():
         raise FileNotFoundError(f"cannot resume: {path} does not exist")
-    payload = torch.load(path, weights_only=True)
+    payload = torch.load(path, weights_only=True, map_location="cpu")
     saved = {key: payload["run"][key] for key in _RESUME_KEYS}
     if saved != run_key:
         raise ValueError(f"cannot resume a run started with {saved} using {run_key}")
+    saved_device = payload.get("device", "cpu")  # runs saved before GPU training: CPU
+    if saved_device != str(device):
+        logger.warning(
+            "resuming on %s a run saved on %s: it will not match an uninterrupted run bit for bit",
+            device,
+            saved_device,
+        )
     model.load_state_dict(payload["model"])
     optimizer.load_state_dict(payload["optimizer"])
     rng.bit_generator.state = payload["numpy_rng"]
     torch.set_rng_state(payload["torch_rng"])
+    if device.type == "cuda" and "cuda_rng" in payload:
+        torch.cuda.set_rng_state(payload["cuda_rng"], device)
     return _State(
         epoch=payload["epoch"],
         best_epoch=payload["best_epoch"],
@@ -510,19 +570,63 @@ def _atomic_write(path: Path, write: Callable[[Path], object]) -> None:
 # --- environment -------------------------------------------------------------
 @contextmanager
 def _deterministic_algorithms() -> Iterator[None]:
-    """Deterministic PyTorch kernels inside the block; the previous setting after it."""
+    """Deterministic PyTorch kernels and no cuDNN benchmarking inside the block.
+
+    cuDNN's benchmark mode times several convolution algorithms and keeps the
+    fastest, which may differ from run to run; it is off by default and kept
+    off here explicitly. Both settings are restored after the block.
+    """
     enabled = torch.are_deterministic_algorithms_enabled()
     warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    benchmark = torch.backends.cudnn.benchmark
     torch.use_deterministic_algorithms(True)
+    torch.backends.cudnn.benchmark = False
     try:
         yield
     finally:
         torch.use_deterministic_algorithms(enabled, warn_only=warn_only)
+        torch.backends.cudnn.benchmark = benchmark
 
 
-def _check_on_cpu(model: nn.Module) -> None:
-    devices = {p.device.type for p in model.parameters()} | {b.device.type for b in model.buffers()}
-    if devices != {"cpu"}:
+def _training_device(value: str) -> torch.device:
+    """The device to train on, with its index for CUDA (``cuda`` becomes ``cuda:N``).
+
+    On CUDA, deterministic cuBLAS is prepared first, before this process may
+    initialise CUDA by asking for the current device.
+    """
+    device = torch.device(resolve_device(value, key="device"))
+    if device.type != "cuda":
+        return device
+    prepare_deterministic_cublas()
+    if device.index is None:
+        device = torch.device("cuda", torch.cuda.current_device())
+    return device
+
+
+def _check_on_device(model: nn.Module, device: torch.device) -> None:
+    """Every parameter and buffer of ``model`` is on ``device``, or :class:`ValueError`."""
+    found = {tensor.device for tensor in (*model.parameters(), *model.buffers())}
+    if found - {device}:
         raise ValueError(
-            f"training runs on the CPU only for now; the model's tensors are on {sorted(devices)}"
+            f"training on {device} needs every tensor of the model there; "
+            f"they are on {sorted(map(str, found))}"
         )
+
+
+def _to_cpu(value: Any) -> Any:
+    """``value`` with every tensor in it detached and on the CPU (through dicts and lists).
+
+    Dicts keep their type and a ``state_dict``'s ``_metadata`` (the module
+    versions :meth:`torch.nn.Module.load_state_dict` reads).
+    """
+    if isinstance(value, torch.Tensor):
+        return value.detach().cpu()
+    if isinstance(value, dict):
+        copy = type(value)((key, _to_cpu(item)) for key, item in value.items())
+        metadata = getattr(value, "_metadata", None)
+        if metadata is not None:
+            copy._metadata = metadata
+        return copy
+    if isinstance(value, list | tuple):
+        return type(value)(_to_cpu(item) for item in value)
+    return value
