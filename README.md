@@ -201,8 +201,27 @@ refused:
 
 ```bash
 musicsim train configs/experiments/e12_genre_vs_human_mtt.yaml human_mlp_s0
-musicsim train configs/experiments/e08_model_comparison.yaml --extractor siamese_mel -o seed=0
+musicsim train configs/experiments/e08_model_comparison.yaml siamese_mel_s0 \
+    -o runtime.training_device=cuda
 ```
+
+Models train on the CPU unless `runtime.training_device` says otherwise:
+`auto` (the GPU when torch sees one), `cuda`, `cuda:N` or `cpu`. Asking for
+CUDA without a GPU is an error, never a silent fallback to the CPU. The setting
+lives under `runtime:` and enters no checkpoint or cache hash, so a model
+trained on a GPU is the same checkpoint directory as on the CPU, its weights are
+saved as CPU tensors and it loads on a machine without a GPU. CPU and GPU do not
+agree bit for bit, only to float tolerance, so the device a model trained on is
+recorded in its summary: `"device"` in `training.json` (the FMA-trained models),
+`fold.json` and `final.json` (`human_siamese`). The feature caches do not
+record it either: the vectors a run computed with a GPU-trained model are reused
+as they are by a later run on the CPU, which would not reproduce them bit for
+bit. On CUDA, training switches on deterministic algorithms and needs
+`CUBLAS_WORKSPACE_CONFIG=:4096:8` before anything uses CUDA. `musicsim train`
+sets it as it starts; `musicsim run` sets it only when the first training
+starts, which is too late if MERT already ran on the GPU in the same process (a
+warning says so). There, train ahead with `musicsim train`, or export the
+variable in the shell before the run.
 
 | Experiment | Question | Outputs |
 |---|---|---|
@@ -467,9 +486,13 @@ backbone over log-mel spectrograms and differ only in the loss. Every trained
 model is fitted on the genre labels it is then scored against, so this family
 is circular for all of them.
 
-The margin and learning rate of the two heads were chosen on validation
-Recall@10 when they were added. Those of the spectrogram models are chosen on
-the same criterion before e08 runs, with seed 0, over a 2 × 2 grid:
+Every trained model of e08 is selected the same way: its hyperparameters are
+chosen on Recall@10 over `fma_validation` with seed 42, which no run evaluates,
+and seeds 0, 1 and 2 are then trained at the winning point. Nothing is selected
+on test, and no evaluated seed is the one that won the grid. The two heads were
+selected this way when they were added, over margin {0.25, 0.5, 1.0} × lr
+{1e-3, 1e-4} (see their configuration files). The spectrogram models are
+selected before e08 runs, over a 2 × 2 grid each:
 
 | Model | Grid |
 |---|---|
@@ -477,28 +500,38 @@ the same criterion before e08 runs, with seed 0, over a 2 × 2 grid:
 | `triplet_mel` | margin {0.1, 0.2} × lr {1e-3, 1e-4} |
 | `cnn` | weight decay {1e-4, 1e-3} × lr {1e-3, 1e-4} |
 
+The grids are not the same size: six points for the heads, four for each
+spectrogram model. This is a declared deviation from an equal tuning budget,
+made because of cost (a spectrogram model trains for up to 100 epochs of about
+15 minutes each on a CPU). The `cnn` has no margin, so its first axis is the
+weight decay.
+
 Each grid point is one training, in a process of its own. Recall@10 on
 `fma_validation` at the best epoch is `best_recall_at_10` in
-`outputs/checkpoints/<model>-<hash8>/training.json`. The winning values go into
-`configs/extractors/<model>.yaml`, and its seed-0 checkpoint is the seed-0 model
-of e08. `musicsim train` prints that score when the training ends. Values on
-the command line are parsed as YAML, so write `1.0e-4`, not `1e-4`, which YAML
+`outputs/checkpoints/<model>-<hash8>/training.json`, and `musicsim train`
+prints it when the training ends. The winning values go into
+`configs/extractors/<model>.yaml`. The grid's seed-42 checkpoints are not part
+of e08, whose models are trained afterwards with seeds 0–2. Values on the
+command line are parsed as YAML, so write `1.0e-4`, not `1e-4`, which YAML
 reads as a string:
 
 ```bash
 # one grid point: the model's configuration file, with the grid values as overrides
 musicsim train configs/experiments/e08_model_comparison.yaml --extractor siamese_mel \
-    -o seed=0 -o extractor.training.margin=0.25 -o extractor.training.lr=1.0e-4
+    -o seed=42 -o extractor.training.margin=0.25 -o extractor.training.lr=1.0e-4 \
+    -o runtime.training_device=cuda
 ```
 
 Training needs a GPU in practice: one full training of a spectrogram model
-takes about 25 hours on a CPU (about 15 minutes per epoch, at most 100 epochs).
-After the grid, every trained label of e08 (`<model>_s{0,1,2}`) is trained the
-same way as in e12, by its label (for example
-`musicsim train configs/experiments/e08_model_comparison.yaml siamese_mel_s1`),
-and then:
+takes about 25 hours on a CPU (about 15 minutes per epoch, at most 100 epochs),
+hence `-o runtime.training_device=cuda` (see
+[Running experiments](#running-experiments)). Once the winning values are in
+the configuration files, every trained label of e08 (`<model>_s{0,1,2}`) is
+trained the same way as in e12, by its label, and then e08 runs:
 
 ```bash
+musicsim train configs/experiments/e08_model_comparison.yaml siamese_mel_s1 \
+    -o runtime.training_device=cuda
 musicsim run configs/experiments/e08_model_comparison.yaml
 ```
 
@@ -567,7 +600,7 @@ acceptance criterion and adds its draft of the corresponding report section.
 | **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | **done** — download and index of the 25 863 clips, the 860 constraints reproducing Wolff et al. 2012 exactly, agreement evaluator and e04 with `mert`, `mfcc` and `random`; results in [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune). Tag-based relevance on MTT is still pending |
 | **S2 Graphs** | Classical classification and probing | pending |
 | **S3 Siamese** | Siamese head over MERT trained on genre (`siamese_emb`) and on MagnaTagATune's human judgements (`human_siamese`, out of fold), e12 in both families, overfitting gap and validation curves | **done** — results in [Genre vs. human judgements](#genre-vs-human-judgements) |
-| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn` and the e08 configuration ([Model comparison](#model-comparison)). Missing: the validation grid of the spectrogram models and the trainings for seeds 0–2, on a GPU |
+| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn` and the e08 configuration ([Model comparison](#model-comparison)). Missing: the validation grid of the spectrogram models (seed 42) and their trainings for seeds 0–2 at the winning point, on a GPU (`musicsim train … -o runtime.training_device=cuda`) |
 | **S4 Comparison** | Paired model comparison, export, final writing | pending |
 | **S5 Extension** | Graph neural network for link prediction | deferred until S4 is reproducible |
 

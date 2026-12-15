@@ -14,6 +14,13 @@
 # spectrograms are read from their cache (the one MFCC fills), standardised per
 # band with the training split's statistics.
 #
+# A full training needs a GPU in practice (about 15 minutes per epoch on a CPU,
+# at most 100 epochs). Train it ahead of the run on the GPU with
+# runtime.training_device, an execution setting that enters no hash (CPU and
+# GPU agree only to float tolerance; training.json records the device):
+#   musicsim train configs/experiments/e08_model_comparison.yaml cnn_s0 \
+#       -o runtime.training_device=cuda
+#
 # A short CPU check of the whole path:
 #   python -m musicsim extract --config <experiment using this extractor> \
 #       -o extractor.training.max_epochs=2
@@ -28,8 +35,10 @@ extractor:
   dim: 128                     # the backbone's output, the embedding of all three models
 
   training:
-    # Starting values, the same for the three spectrogram models; margin and
-    # learning rate are to be chosen on validation Recall@10.
+    # Starting values, the same for the three spectrogram models. The
+    # weight decay and learning rate are to be chosen on validation Recall@10 with
+    # seed 42 over a 2 x 2 grid, before e08 trains seeds 0-2 at the winning
+    # point (configs/experiments/e08_model_comparison.yaml).
     lr: 1.0e-3                 # Adam
     weight_decay: 1.0e-4       # Adam's L2 penalty
     # PxK batches: 8 genres x 8 clips, each genre block by at least two

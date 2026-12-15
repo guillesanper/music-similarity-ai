@@ -84,13 +84,32 @@ State the sampling rule and its reason: a positive pair is two clips of the
 same genre by different artists, because pairing clips of one artist teaches
 the network to recognise the artist and the album production with it. State
 the controls that make the siamese-input comparison valid: an equalised
-training budget and hyper-parameter grid across \texttt{siamese\_*},
-\texttt{triplet\_mel} and \texttt{cnn}; the same backbone for every
+training budget across \texttt{siamese\_*}, \texttt{triplet\_mel} and
+\texttt{cnn}, with the one protocol of hyper-parameter selection described
+below and its declared deviation in grid size; the same backbone for every
 spectrogram-input model; comparable head capacity, with parameter counts
 reported; and 3 seeds per trained model. State the headline result this
 comparison targets: separating the gain a siamese network adds over its raw
 input (\texttt{siamese\_emb} against \texttt{mert}, \texttt{siamese\_desc}
 against \texttt{acoustic}) from the gain that comes from the input itself.}
+
+\paragraph{Hyper-parameter selection.} Every model trained for genre retrieval
+is selected in the same way. Its hyper-parameters are chosen on Recall@10 over
+FMA validation with seed 42, a seed that no experiment evaluates, and seeds 0,
+1 and 2 are then trained at the winning point; nothing is selected on test.
+Selecting with one of the evaluated seeds would favour it, since the model of
+that seed would be the one that won the grid. The two heads over cached
+vectors, \texttt{siamese\_emb} and \texttt{siamese\_desc}, search margin
+$\in \{0.25, 0.5, 1.0\}$ and learning rate $\in \{10^{-3}, 10^{-4}\}$. Each
+spectrogram model searches two values of its loss parameter, margin
+$\in \{0.25, 0.5\}$ for \texttt{siamese\_mel} and $\in \{0.1, 0.2\}$ for
+\texttt{triplet\_mel}, or weight decay $\in \{10^{-4}, 10^{-3}\}$ for
+\texttt{cnn}, which has no margin, crossed with the same two learning rates
+(\texttt{configs/\allowbreak experiments/\allowbreak e08\_model\_comparison.yaml}).
+The grids therefore differ in size, six points for the heads and four for each
+spectrogram model. This is a deviation from an equal tuning budget that we
+declare, made because of cost: a spectrogram model trains for up to 100 epochs
+of about 15 minutes each on a CPU.
 
 \subsection{Heads trained on genre and on human judgements}
 \label{sec:genre-vs-human-methods}
@@ -113,7 +132,8 @@ which a positive pair is two tracks of the same genre by different artists.
 Early stopping (patience 10, at most 200 epochs) and the choice of margin and
 learning rate (margin $\in \{0.25, 0.5, 1.0\}$, learning rate
 $\in \{10^{-3}, 10^{-4}\}$, weight decay $10^{-4}$, Adam) are made on
-Recall@10 over FMA validation: margin 0.25, learning rate $10^{-4}$
+Recall@10 over FMA validation with seed 42 (Section
+\ref{sec:siamese-models}): margin 0.25, learning rate $10^{-4}$
 (\texttt{configs/extractors/siamese\_emb.yaml}).
 
 \paragraph{Trained on human judgements: \texttt{human\_siamese}.} The same head

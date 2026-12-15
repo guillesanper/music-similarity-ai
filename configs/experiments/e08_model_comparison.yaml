@@ -15,22 +15,32 @@
 # taxonomy, not similarity in general (e12 measures the latter on human
 # judgements).
 #
-# Hyperparameters. siamese_emb and siamese_desc keep the margin and learning
-# rate chosen on validation Recall@10 with seed 42 (see their configs). For the
-# three spectrogram models the values in configs/extractors/{siamese_mel,
-# triplet_mel,cnn}.yaml are provisional. They are chosen on fma_validation
-# Recall@10 (the best_recall_at_10 of each checkpoint's training.json), seed 0,
-# over a 2 x 2 grid, and written into those configs before this run:
+# Hyperparameters. Every trained model is selected the same way: on
+# fma_validation Recall@10 (the best_recall_at_10 of each checkpoint's
+# training.json) with seed 42, which this run does not evaluate; seeds 0, 1 and
+# 2 are then trained at the winning point. Nothing is selected on test, and no
+# evaluated seed is the one that won the grid. siamese_emb and siamese_desc
+# keep the margin and learning rate chosen that way over margin
+# {0.25, 0.5, 1.0} x lr {1e-3, 1e-4} (see their configs). For the three
+# spectrogram models the values in configs/extractors/{siamese_mel,
+# triplet_mel,cnn}.yaml are provisional; they are chosen over a 2 x 2 grid and
+# written into those configs before this run:
 #   siamese_mel  margin {0.25, 0.5} x lr {1e-3, 1e-4}
 #   triplet_mel  margin {0.1, 0.2}  x lr {1e-3, 1e-4}
 #   cnn          weight_decay {1e-4, 1e-3} x lr {1e-3, 1e-4}  (cnn has no margin)
-# The contrastive margins are the ones the same grid chose for siamese_emb
-# (0.25) and siamese_desc (0.5). For triplet_mel, 0.1 is FaceNet's 0.2 (Schroff et al. 2015, on
-# squared Euclidean distance between unit vectors, twice the cosine distance)
-# and 0.2 is that value taken literally. The weight-decay axis of cnn is our
-# own choice, so that it gets the same tuning budget as the other two. The grid
-# point that wins with seed 0 is the seed-0 model of this run (same
-# configuration, same checkpoint). Nothing is selected on test.
+# The contrastive margins are the ones the heads' grid chose for siamese_emb
+# (0.25) and siamese_desc (0.5). For triplet_mel, 0.1 is FaceNet's 0.2
+# (Schroff et al. 2015, on squared Euclidean distance between unit vectors,
+# twice the cosine distance) and 0.2 is that value taken literally. The
+# weight-decay axis of cnn is our own choice, so that it gets the same tuning
+# budget as the other two spectrogram models.
+# Declared deviation: the grids are not the same size, 3 x 2 for the heads and
+# 2 x 2 for each spectrogram model, because of cost (a spectrogram model trains
+# for up to 100 epochs of about 15 minutes each on a CPU).
+# One grid point, on a GPU:
+#   musicsim train configs/experiments/e08_model_comparison.yaml \
+#       --extractor siamese_mel -o seed=42 -o extractor.training.margin=0.25 \
+#       -o extractor.training.lr=1.0e-4 -o runtime.training_device=cuda
 #
 # The retrieval evaluator has no paired comparisons yet: the differences against
 # mert are computed from metrics/per_query.csv with
@@ -39,8 +49,12 @@
 # Training: a trained representation without a checkpoint is trained by this
 # run itself, in the same process as the MERT extraction (MERT switches
 # gradients off only for its own forward passes). Each can also be trained
-# ahead of the run, one at a time (README, "Running experiments"); once the MERT
-# layer cache and the checkpoints are in place, this run only reads them.
+# ahead of the run, one label at a time, which is the way to train on a GPU:
+#   musicsim train configs/experiments/e08_model_comparison.yaml siamese_mel_s0 \
+#       -o runtime.training_device=cuda
+# (README, "Running experiments": musicsim train sets CUBLAS_WORKSPACE_CONFIG
+# before anything uses CUDA). Once the MERT layer cache and the checkpoints are
+# in place, this run only reads them.
 
 defaults:
   - ../base.yaml
