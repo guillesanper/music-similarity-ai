@@ -108,8 +108,11 @@ written for e04 scores the result without any change. Experiment e12
 
 Two problems came up on the way. The first was that loading MERT switches
 gradients off for the whole Python process, which silently broke any training
-that ran after it in the same process; I worked around it by training each
-model in a process of its own, and the fix is still pending. The second was the
+that ran after it in the same process. I first worked around it by training
+each model in a process of its own, and later fixed it: MERT now switches
+gradients off only for its own forward passes, so a training can follow the
+extraction in the same process, and a \texttt{musicsim train} command trains
+one representation ahead of a run. The second was the
 supervisor's warning about overfitting. I added a linear variant of the head,
 the reference of the learned metrics of Wolff et al.\ \cite{Wolff2012}, and
 wrote \texttt{musicsim/\allowbreak evaluation/\allowbreak overfitting.py}, which reads the
