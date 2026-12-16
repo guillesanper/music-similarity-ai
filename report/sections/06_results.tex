@@ -52,6 +52,17 @@ labels. Symmetrically, \texttt{human\_siamese} is trained on the
 MagnaTagATune constraints and family~B scores it on them, although only out of
 fold, on constraints its model never saw.
 
+\textbf{Provisional.} The \texttt{human\_siamese} figures in this section (both
+families and the overfitting table) come from folds that kept connected
+components of clips together, but not songs: 19.6 to 19.8\,\% of the test
+clips shared a song with the training side of their fold, and about 48\,\% of
+the constraints had such a clip. The folds now group by song as well
+(Section~\ref{sec:human-training-protocol}: 210 components, 85 to 87
+constraints per fold), which changes the checkpoint of \texttt{human\_siamese}; these figures
+are pending a rerun. Artists are not grouped: all 993 constrained clips would
+form a single component. With songs grouped, 93.7 to 95.2\,\% of the test clips
+still share an artist with training, and every constraint has such a clip.
+
 The question is the supervisor's: does a head trained to retrieve genres also
 agree with human similarity, or does it have to learn from human judgements?
 Both heads read the same input, MERT's layer 6, through the same architecture

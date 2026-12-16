@@ -52,11 +52,21 @@ embedding:
 
 # Grouped cross-validation over the 860 constraints, for the models trained on
 # the human judgements (musicsim/datasets/mtt_folds.py): whole connected
-# components of clips go to one fold, balanced by number of constraints. A
+# components of clips, joined by song (group_by below), go to one fold, balanced
+# by number of constraints. A
 # section of its own, outside `dataset`, so that it stays out of the hash of the
 # feature and embedding caches.
 folds:
   n_folds: 10          # as Wolff et al. (2012)
+  # What is kept on one side of every split, outer and inner folds alike:
+  #   component  connected components of clips only (319 components; about a
+  #              fifth of the test clips then shares a song with training);
+  #   song       components joined by song, the original_url of clip_info
+  #              (210 components, the largest of 29 constraints).
+  # Not artist: all 993 clips would form one component, so no split exists.
+  # Artists therefore cross folds, a documented limitation
+  # (musicsim/datasets/mtt_folds.py).
+  group_by: song
   # Balance criterion, fixed before any result: no fold more than 10 % away from
   # the mean size (860 / n_folds). A split that misses it is an error that asks
   # for fewer folds; n_folds is never lowered silently.

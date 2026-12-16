@@ -412,6 +412,17 @@ everywhere. Runs at commit `835d54a`, clean tree: `e12_genre_vs_human_mtt`
 `20261128-120731_1a12a2b1`, `e12_genre_vs_human_fma` `20261128-120759_76c1a8bf`
 and `e12_overfitting` `20261128-121118_84a228e6`.
 
+> **Provisional.** The `human_siamese` figures in this section (both families
+> and the overfitting table) come from folds that kept connected components of
+> clips together, but not songs: 19.6–19.8 % of the test clips shared a song
+> with the training side of their fold, and about 48 % of the constraints had
+> such a clip. The folds now group by song as well (`group_by: song` in
+> `configs/datasets/mtt.yaml`: 210 components, 85–87 constraints per fold),
+> which changes the checkpoint hash of `human_siamese`; these figures are
+> pending a rerun. Artists are not grouped: all 993 constrained clips would form
+> a single component. With songs grouped, 93.7–95.2 % of the test clips still
+> share an artist with training, and every constraint has such a clip.
+
 Family B, share of the 860 constraints satisfied (unweighted, 95 % intervals
 by bootstrap over the 337 triplets, 10 000 resamples). `mert` scores
 0.679 [0.643, 0.714] and `mfcc` 0.656 [0.622, 0.689]:

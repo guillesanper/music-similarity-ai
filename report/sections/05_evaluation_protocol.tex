@@ -179,20 +179,31 @@ set would leave too little to train on, so \texttt{human\_siamese}
 and every choice that could favour the test constraints is made without them.
 All the rules below were fixed before any result was seen.
 
-\paragraph{Folds by connected component.} Many triplets share clips, so
-splitting the constraints at random, or even by triplet, would put a clip in
+\paragraph{Folds by connected component and song.} Many triplets share clips,
+so splitting the constraints at random, or even by triplet, would put a clip in
 training and in test at once. The unit of the split is therefore the connected
 component of the graph whose nodes are clips and whose edges join the clips of
 a constraint: 319 components, the largest of 7 clips
-(\texttt{musicsim/datasets/mtt\_folds.py}). Whole components are assigned to
-10 folds, as in Wolff et al.\ \cite{Wolff2012}, balancing the number of
-constraints. The supervisor warned that components can snowball into one giant
-component that makes ten independent and balanced folds impossible, in which
-case the number of folds has to be lowered. The criterion was fixed in advance,
-no fold more than 10\,\% away from the mean size (86 constraints), and a split
-that misses it is an error rather than a silent reassignment. With 10 folds it
-holds: every fold has 85 to 87 constraints and 97 to 100 clips, for each of
-the three seeds, so the number of folds was not lowered.
+(\texttt{musicsim/datasets/mtt\_folds.py}). MagnaTagATune also cuts every song
+into several clips, and two clips of one song can fall in different
+components: with components alone, 19.6 to 19.8\,\% of the test clips shared a
+song with the training side of their fold. Clips of the same song (the
+\texttt{original\_url} of \texttt{clip\_info\_final.csv}) are therefore joined
+as well, which leaves 210 components, the largest of 32 clips and 29
+constraints, and no song on both sides of a fold. Whole components are
+assigned to 10 folds, as in Wolff et al.\ \cite{Wolff2012}, balancing the
+number of constraints. The supervisor warned that components can snowball into
+one giant component that makes ten independent and balanced folds impossible,
+in which case the number of folds has to be lowered. The criterion was fixed in
+advance, no fold more than 10\,\% away from the mean size (86 constraints), and
+a split that misses it is an error rather than a silent reassignment. With 10
+folds it holds: every fold has 85 to 87 constraints and 95 to 104 clips, for
+each of the three seeds, so the number of folds was not lowered. The inner
+folds of the nested selection below are drawn the same way. Artists, in
+contrast, cannot be kept apart: joining the clips of each artist links all 993
+constrained clips into a single component, so no split exists. With songs
+grouped, 93.7 to 95.2\,\% of the test clips still share an artist with the
+training side of their fold, and every constraint has such a clip.
 
 \paragraph{Out-of-fold predictions.} Each of the 993 constrained clips belongs
 to exactly one component and therefore to exactly one test fold, and so do the

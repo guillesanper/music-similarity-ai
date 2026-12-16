@@ -2,8 +2,9 @@
 
 The hand-built constraints are written triplet by triplet: ``_triplet(clips, n,
 triplet_id)`` gives ``n`` constraints over one set of three clips, so the size of
-each component in constraints is known by construction. Only the ``slow`` test
-reads the real constraints.
+each component in constraints is known by construction. Songs are given by hand
+too, through :func:`with_clip_groups`. Only the ``slow`` tests read the real
+constraints and ``clip_info_final.csv``.
 """
 
 from __future__ import annotations
@@ -18,8 +19,13 @@ from musicsim.datasets.mtt import MttDataset
 from musicsim.datasets.mtt_folds import (
     COMPONENT_COLUMN,
     FOLD_COLUMN,
+    GROUP_BY_SONG,
+    GROUP_COLUMNS,
+    SONG_COLUMN,
+    clip_songs,
     constraint_components,
     constraint_folds,
+    with_clip_groups,
 )
 from musicsim.seeding import generator
 
@@ -72,6 +78,67 @@ def _clips_by(constraints: pd.DataFrame, labels: pd.Series) -> pd.Series:
     return long.groupby("clip")["label"].nunique()
 
 
+def _own_groups(constraints: pd.DataFrame) -> pd.Series:
+    """Every clip of ``constraints`` in a group of its own, named after it."""
+    clips = sorted(set(constraints[["anchor", "pos", "neg"]].to_numpy().ravel().tolist()))
+    return pd.Series([f"song {clip}" for clip in clips], index=clips)
+
+
+def _sharing(constraints: pd.DataFrame, *clips: int) -> pd.DataFrame:
+    """``constraints`` grouped clip by clip, except that ``clips`` share one song."""
+    groups = _own_groups(constraints)
+    groups.loc[list(clips)] = "shared song"
+    return with_clip_groups(constraints, groups)
+
+
+# --- clip_songs ------------------------------------------------------------------
+def test_clip_songs_number_the_urls_of_the_clips_with_audio() -> None:
+    # Clip 4 has no audio and no url, like the 5519 rows without mp3_path.
+    clip_info = pd.DataFrame(
+        {
+            "clip_id": [5, 3, 9, 4],
+            "original_url": ["http://b.mp3", "http://a.mp3", "http://b.mp3", None],
+            "mp3_path": ["0/x.mp3", "1/y.mp3", "2/z.mp3", None],
+        }
+    )
+    songs = clip_songs(clip_info)
+
+    assert songs.name == SONG_COLUMN
+    assert songs.index.tolist() == [5, 3, 9]
+    assert songs.tolist() == [1, 0, 1]  # alphabetical order of the urls
+
+
+def test_a_clip_with_audio_and_no_song_is_refused() -> None:
+    clip_info = pd.DataFrame(
+        {"clip_id": [1, 2], "original_url": ["http://a.mp3", None], "mp3_path": ["0/a", "0/b"]}
+    )
+    with pytest.raises(DatasetError, match=r"1 clip\(s\) with an mp3_path have no original_url"):
+        clip_songs(clip_info)
+
+
+def test_clip_songs_need_their_columns() -> None:
+    with pytest.raises(DatasetError, match=r"missing columns \['original_url'\]"):
+        clip_songs(pd.DataFrame({"clip_id": [1], "mp3_path": ["0/a"]}))
+
+
+# --- with_clip_groups --------------------------------------------------------------
+def test_with_clip_groups_adds_the_group_of_each_clip() -> None:
+    constraints = _disjoint([2]).set_axis(["x", "y"])
+    grouped = with_clip_groups(constraints, pd.Series(["s0", "s1", "s2"], index=[0, 1, 2]))
+
+    assert grouped.index.tolist() == ["x", "y"]
+    assert grouped[list(GROUP_COLUMNS)].to_numpy().tolist() == [
+        ["s0", "s1", "s2"],
+        ["s1", "s0", "s2"],
+    ]
+    assert list(constraints.columns) == _COLUMNS  # the input is left alone
+
+
+def test_a_clip_without_a_group_is_refused() -> None:
+    with pytest.raises(DatasetError, match=r"1 clip\(s\) of the constraints have no group"):
+        with_clip_groups(_disjoint([2]), pd.Series(["s0", "s1"], index=[0, 1]))
+
+
 # --- constraint_components -------------------------------------------------------
 def test_triplets_sharing_a_clip_form_one_component_numbered_by_triplet_id() -> None:
     # Clip 3 is the negative of triplet 1 and the anchor of triplet 2.
@@ -106,6 +173,45 @@ def test_no_constraints_give_no_components() -> None:
 def test_a_missing_column_is_refused() -> None:
     constraints = _disjoint([2, 2]).drop(columns="triplet_id")
     with pytest.raises(DatasetError, match=r"missing columns \['triplet_id'\]"):
+        constraint_components(constraints)
+
+
+def test_clips_of_one_song_join_their_components() -> None:
+    # Clip 2 (triplet 0) and clip 6 (triplet 2) are cut from the same song.
+    constraints = _sharing(_disjoint([2, 2, 2]), 2, 6)
+    assert constraint_components(constraints).tolist() == [0, 0, 1, 1, 0, 0]
+
+
+def test_a_group_of_its_own_per_clip_changes_nothing() -> None:
+    constraints = _linked()
+    grouped = with_clip_groups(constraints, _own_groups(constraints))
+
+    pd.testing.assert_series_equal(
+        constraint_components(grouped), constraint_components(constraints)
+    )
+    pd.testing.assert_series_equal(
+        constraint_folds(grouped, n_folds=5, max_imbalance=0.1, generator=generator(3, "f")),
+        constraint_folds(constraints, n_folds=5, max_imbalance=0.1, generator=generator(3, "f")),
+    )
+
+
+def test_incomplete_group_columns_are_refused() -> None:
+    constraints = _sharing(_disjoint([2, 2]), 0, 3).drop(columns="neg_group")
+    with pytest.raises(DatasetError, match=r"group columns \['anchor_group', 'pos_group'\] only"):
+        constraint_components(constraints)
+
+
+def test_an_empty_group_is_refused() -> None:
+    constraints = _sharing(_disjoint([2, 2]), 0, 3)
+    constraints.loc[1, "pos_group"] = None
+    with pytest.raises(DatasetError, match="empty values"):
+        constraint_components(constraints)
+
+
+def test_a_clip_with_two_groups_is_refused() -> None:
+    constraints = _sharing(_disjoint([2, 2]), 0, 3)
+    constraints.loc[1, "pos_group"] = "another song"  # clip 0, "shared song" in row 0
+    with pytest.raises(DatasetError, match="more than one group"):
         constraint_components(constraints)
 
 
@@ -149,6 +255,32 @@ def test_the_same_seed_gives_the_same_folds_and_another_seed_others() -> None:
 
     pd.testing.assert_series_equal(split(0), split(0))
     assert not split(0).equals(split(1))
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_clips_of_one_song_in_different_components_share_a_fold(seed: int) -> None:
+    # Clip 0 (triplet 0) and clip 15 (triplet 5) share a song: one component of
+    # 4 constraints and four of 2, dealt into 3 folds of 4.
+    constraints = _sharing(_disjoint([2, 2, 2, 2, 2, 2]), 0, 15)
+    folds = constraint_folds(
+        constraints, n_folds=3, max_imbalance=0.1, generator=generator(seed, "folds")
+    )
+
+    assert folds.value_counts().tolist() == [4, 4, 4]
+    assert folds.groupby(constraints["triplet_id"]).first()[[0, 5]].nunique() == 1
+
+
+def test_a_split_of_a_subset_keeps_the_songs_together() -> None:
+    # The inner folds of the nested selection split the training side of an
+    # outer fold: the groups ride on the frame, so they hold there as well.
+    # Without triplet 5: songs join triplets 0 and 9 (4 constraints) and seven
+    # lone triplets of 2 remain, dealt into 3 folds of 6.
+    grouped = _sharing(_disjoint([2] * 10), 0, 27)
+    subset = grouped[grouped["triplet_id"] != 5]
+    folds = constraint_folds(subset, n_folds=3, max_imbalance=0.1, generator=generator(0, "inner"))
+
+    assert folds.value_counts().tolist() == [6, 6, 6]
+    assert folds.groupby(subset["triplet_id"]).first()[[0, 9]].nunique() == 1
 
 
 @pytest.mark.parametrize("n_folds", [1, 0, 5, 2.0, True])
@@ -227,3 +359,46 @@ def test_the_real_constraints_split_into_balanced_folds() -> None:
     assert int(sizes.sum()) == 860
     assert float((sizes - mean_size).abs().max() / mean_size) <= max_imbalance
     assert (_clips_by(constraints, folds) == 1).all()
+
+
+@pytest.mark.slow
+def test_the_real_constraints_grouped_by_song_split_into_balanced_folds() -> None:
+    config = load_config(paths.REPO_ROOT / "configs" / "datasets" / "mtt.yaml")
+    dataset = MttDataset(config)
+    if not dataset.triplet_constraints_path.is_file():
+        pytest.skip("MTT not indexed; run `musicsim index --dataset mtt` first")
+    assert config.require("folds.group_by") == GROUP_BY_SONG
+    songs = clip_songs(pd.read_csv(dataset.clip_info_csv, sep="\t"))
+    constraints = with_clip_groups(pd.read_csv(dataset.triplet_constraints_path), songs)
+
+    components = constraint_components(constraints)
+    long = pd.concat(
+        [
+            pd.DataFrame({"clip": constraints[c], "component": components})
+            for c in ("anchor", "pos", "neg")
+        ]
+    )
+    assert songs.nunique() == 5405
+    assert components.nunique() == 210
+    assert components.value_counts().max() == 29
+    assert long.drop_duplicates().groupby("component").size().max() == 32
+
+    n_folds = config.require("folds.n_folds")
+    max_imbalance = config.require("folds.max_imbalance")
+    folds = constraint_folds(
+        constraints,
+        n_folds=n_folds,
+        max_imbalance=max_imbalance,
+        generator=generator(_PROJECT_SEED, "folds"),
+    )
+    sizes = folds.value_counts()
+    mean_size = len(constraints) / n_folds
+    assert len(sizes) == n_folds
+    assert float((sizes - mean_size).abs().max() / mean_size) <= max_imbalance
+    song_folds = pd.concat(
+        [
+            pd.DataFrame({"song": constraints[f"{c}_group"], "fold": folds})
+            for c in ("anchor", "pos", "neg")
+        ]
+    )
+    assert (song_folds.groupby("song")["fold"].nunique() == 1).all()

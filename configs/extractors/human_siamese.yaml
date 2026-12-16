@@ -27,8 +27,11 @@ extractor:
 
   # Must repeat the `folds` section of configs/datasets/mtt.yaml (checked): the
   # copy is what puts the folds into this extractor's cache keys.
+  # group_by: song keeps the clips of one song in one fold (and in one inner
+  # fold); changing it trains anew.
   folds:
     n_folds: 10
+    group_by: song
     max_imbalance: 0.1
 
   training:

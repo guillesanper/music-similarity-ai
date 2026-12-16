@@ -33,6 +33,16 @@ this extractor's feature cache key, which only hashes the ``extractor`` section,
 so changing them can never reuse a stale out-of-fold matrix. The check keeps the
 two copies in step.
 
+**Songs.** With ``extractor.folds.group_by: song`` the components are joined by
+song as well (the ``original_url`` of ``clip_info_final.csv``, through
+:func:`~musicsim.datasets.mtt_folds.clip_songs` and
+:func:`~musicsim.datasets.mtt_folds.with_clip_groups`), so two clips cut from one
+recording never sit on both sides of a fold. The songs ride on the constraints
+frame itself, which is why the inner folds of every fold and the split of the
+final model group by song too, with no setting of their own. ``component``, or a
+section without the key, keeps the components alone and the folds of before.
+Artists are not grouped (:mod:`musicsim.datasets.mtt_folds` explains why).
+
 **Out of fold, on MTT.** Every clip of the constraints is in exactly one test
 fold, and so are the three clips of each constraint. Each clip is embedded by
 the model of that fold, so every constraint is judged by one model that saw none
@@ -74,8 +84,8 @@ the same folds:
   constraints with their outer fold;
 * ``fold_<k>/``, the files of :func:`~musicsim.training.constraints.train_fold`
   (inner runs with their validation curves, ``selection.csv``, ``fold.json``);
-* :data:`CROSS_VALIDATION_SUMMARY`: fold sizes, the point chosen in every fold
-  and the number of trainable parameters;
+* :data:`CROSS_VALIDATION_SUMMARY`: the grouping, fold sizes, the point chosen
+  in every fold and the number of trainable parameters;
 * :data:`FINAL_DIR`, only once another corpus has asked for it: the files of the
   training loop, the averaged selection and :data:`FINAL_SUMMARY`.
 
@@ -107,7 +117,14 @@ import pandas as pd
 
 from musicsim import paths
 from musicsim.config import Config, ConfigError, compose, config_hash
-from musicsim.datasets.mtt_folds import constraint_folds
+from musicsim.datasets.mtt_folds import (
+    GROUP_BY_COMPONENT,
+    GROUP_BY_OPTIONS,
+    GROUP_BY_SONG,
+    clip_songs,
+    constraint_folds,
+    with_clip_groups,
+)
 from musicsim.extractors.base import Extractor, TrainingOutcome
 from musicsim.extractors.vector_siamese import (
     RESOLVED_CONFIG,
@@ -147,7 +164,7 @@ MTT_CONFIG = paths.REPO_ROOT / "configs" / "datasets" / "mtt.yaml"
 #: The constraints with the outer fold of each, next to the fold directories.
 FOLDS_FILE = "folds.csv"
 
-#: Summary of the cross-validation: fold sizes, chosen points, parameters.
+#: Summary of the cross-validation: grouping, fold sizes, chosen points, parameters.
 CROSS_VALIDATION_SUMMARY = "cross_validation.json"
 
 #: Subdirectory of the final model, trained on every constraint.
@@ -171,6 +188,10 @@ _TRAINING_SPLIT = "training"
 
 #: The three clip columns of a constraint.
 _CLIP_COLUMNS = ["anchor", "pos", "neg"]
+
+#: ``clip_info_final.csv`` is tab-separated and quoted, as
+#: :mod:`musicsim.datasets.mtt` reads it.
+_CLIP_INFO_SEPARATOR = "\t"
 
 #: Keys of ``extractor.training.grid``, from the slowest to the fastest varying.
 _GRID_KEYS = ("margin", "lr", "weight_decay")
@@ -345,6 +366,20 @@ class HumanSiameseExtractor(Extractor):
             out_dir, float(np.mean(scores)), f"mean {VAL_AGREEMENT} over {n_folds} folds"
         )
 
+    def group_by(self) -> str:
+        """``extractor.folds.group_by``, :data:`GROUP_BY_COMPONENT` when absent.
+
+        Absent means the folds of before the key existed, so configurations
+        without it keep their hash and their checkpoints. Raises
+        :class:`ConfigError` for a value outside :data:`GROUP_BY_OPTIONS`.
+        """
+        value = self.config.get("extractor.folds.group_by", GROUP_BY_COMPONENT)
+        if value not in GROUP_BY_OPTIONS:
+            raise ConfigError(
+                f"extractor.folds.group_by must be one of {list(GROUP_BY_OPTIONS)}, got {value!r}"
+            )
+        return value
+
     def settings(self) -> ConstraintTrainingSettings:
         """Architecture, grid and loop settings of every fold, from ``extractor``."""
         from musicsim.training.constraints import ConstraintTrainingSettings
@@ -369,6 +404,7 @@ class HumanSiameseExtractor(Extractor):
         seed = int(self.config.require("seed"))
         settings = self.settings()
         n_folds = int(self.config.require("extractor.folds.n_folds"))
+        group_by = self.group_by()
         device = training_device(self.config)
 
         inputs, ids, _ = _cached_input(mtt, mtt_index)
@@ -381,6 +417,10 @@ class HumanSiameseExtractor(Extractor):
                 f"{len(missing)} clip(s) of the constraints have no input features, "
                 f"e.g. {missing[:3].tolist()}"
             )
+        if group_by == GROUP_BY_SONG:
+            # The songs stay on the frame: train_fold's inner split and the
+            # final model's split read them from there.
+            constraints = with_clip_groups(constraints, _read_songs(mtt))
         folds = constraint_folds(
             constraints,
             n_folds=n_folds,
@@ -413,6 +453,7 @@ class HumanSiameseExtractor(Extractor):
             {
                 "seed": seed,
                 "n_folds": n_folds,
+                "group_by": group_by,
                 "max_imbalance": settings.max_imbalance,
                 "n_constraints": len(constraints),
                 "n_clips": len(clips),
@@ -628,6 +669,18 @@ def _read_constraints(config: Config) -> pd.DataFrame:
             f"{path} not found; run `musicsim index --dataset {directory}` first"
         )
     return pd.read_csv(path)
+
+
+def _read_songs(config: Config) -> pd.Series:
+    """The song of every MTT clip with audio, from ``clip_info_final.csv``."""
+    load_plugins()
+    directory = config.require("dataset.directory")
+    path = DATASETS.get(directory)(config).clip_info_csv
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"{path} not found; run `musicsim download --dataset {directory}` first"
+        )
+    return clip_songs(pd.read_csv(path, sep=_CLIP_INFO_SEPARATOR))
 
 
 def _clip_folds(constraints: pd.DataFrame, folds: pd.Series) -> pd.Series:
