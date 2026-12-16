@@ -49,6 +49,10 @@ the model of that fold, so every constraint is judged by one model that saw none
 of its clips. Clips without constraints have no fold and are not embedded. The
 returned matrix holds only the constrained clips, in index order, and they are
 not reported as failures: evaluators align representations on their common ids.
+They mix ten embedding spaces, so they serve only the triplet evaluation, where
+every constraint meets a single model: the class declares MTT in
+:attr:`~musicsim.extractors.base.Extractor.out_of_fold_on`, and every other
+evaluator refuses them (:func:`musicsim.representations.load_aligned_representations`).
 The agreement on these vectors comes from ten models, and its bootstrap interval
 does not include the variability between them. That spread is reported
 separately, from the files below.
@@ -275,6 +279,8 @@ class HumanSiameseExtractor(Extractor):
     """Trains (once per configuration) heads on MTT's constraints and applies them."""
 
     trainable = True
+    # Out of fold on MTT only: elsewhere the final model embeds every item.
+    out_of_fold_on = frozenset({_MTT_DIRECTORY})
 
     def extract_one(self, item_id: int, path: str) -> np.ndarray:
         raise NotImplementedError(

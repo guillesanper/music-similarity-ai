@@ -9,6 +9,11 @@ chance value, so that a representation cannot gain or lose anything by being
 unable to tell two clips apart. The metric depends on neither genres nor a
 gallery: it looks at three clips at a time.
 
+That is why this is the only evaluation that accepts out-of-fold
+representations (``human_siamese`` on MagnaTagATune): the three clips of a
+constraint share one fold, so every constraint is judged inside the embedding
+space of a single model (:func:`musicsim.representations.load_aligned_representations`).
+
 Variants
 --------
 ``unweighted`` (headline)
@@ -371,7 +376,7 @@ class TripletEvaluator(Evaluator):
         pairs = _parse_comparisons(stage_cfg.get("comparisons"), labels)
 
         constraints = _read_constraints(self.config)
-        loaded = load_aligned_representations(self.config, index, specs)
+        loaded = load_aligned_representations(self.config, index, specs, allow_out_of_fold=True)
         _check_clips(constraints, loaded.index)
 
         n_resamples = int(self.config.get("bootstrap.n_resamples", 1000))

@@ -16,6 +16,16 @@ same items, and aligning them relies on that. They may not touch
 specification and aligns the results on the sorted intersection of their item
 ids. Alignment is always by id, never by position.
 
+**Out-of-fold representations.** An extractor that lists the corpus in its
+:attr:`~musicsim.extractors.base.Extractor.out_of_fold_on` (``human_siamese``
+on MagnaTagATune) embeds every item with the model of the fold that held it
+out, so its matrix mixes one embedding space per fold. Only the triplet
+evaluation, which judges each constraint with a single model, can read it; it
+passes ``allow_out_of_fold=True``. Every other caller keeps the default and gets
+a :class:`ConfigError` before anything is extracted or trained: a graph, a
+retrieval ranking, a variant or a robustness score compares items of different
+folds, and their distance means nothing.
+
 ``musicsim.experiments`` is imported inside the functions that need it: it
 orchestrates the evaluators, which import this module, so a module-level import
 would be circular (the same arrangement as in the retrieval evaluator).
@@ -174,16 +184,29 @@ def spec_config(config: Config, spec: RepresentationSpec) -> Config:
 
 
 def load_aligned_representations(
-    config: Config, index: pd.DataFrame, specs: Sequence[RepresentationSpec]
+    config: Config,
+    index: pd.DataFrame,
+    specs: Sequence[RepresentationSpec],
+    *,
+    allow_out_of_fold: bool = False,
 ) -> AlignedRepresentations:
-    """Extract, embed and align every specification on the common item ids."""
+    """Extract, embed and align every specification on the common item ids.
+
+    Out-of-fold representations are refused with :class:`ConfigError` unless
+    ``allow_out_of_fold`` is true, which only the triplet evaluation sets (see
+    the module docstring). The check runs before any extraction.
+    """
     from musicsim.embeddings import load_embeddings
     from musicsim.experiments import embed_stage, extract_stage
+
+    rep_configs = {spec.label: spec_config(config, spec) for spec in specs}
+    if not allow_out_of_fold:
+        _refuse_out_of_fold(rep_configs)
 
     loaded: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     seeds: dict[str, int] = {}
     for spec in specs:
-        rep_config = spec_config(config, spec)
+        rep_config = rep_configs[spec.label]
         extract_stage(rep_config)
         embed_stage(rep_config)
         loaded[spec.label] = load_embeddings(rep_config)
@@ -203,3 +226,29 @@ def load_aligned_representations(
 
     index_common = index.set_index("item_id").loc[common]
     return AlignedRepresentations(X=aligned, ids=common, index=index_common, seeds=seeds)
+
+
+def _refuse_out_of_fold(rep_configs: Mapping[str, Config]) -> None:
+    """Raise :class:`ConfigError` if a representation is out of fold on its corpus."""
+    from musicsim.registry import EXTRACTORS, load_plugins
+
+    load_plugins()
+    offenders: list[str] = []
+    directory = ""
+    for label, rep_config in rep_configs.items():
+        try:
+            extractor_cls = EXTRACTORS.get(rep_config.require("extractor.name"))
+        except KeyError:
+            continue  # extract_stage reports the unknown extractor
+        if rep_config.require("dataset.directory") in extractor_cls.out_of_fold_on:
+            offenders.append(label)
+            directory = rep_config.require("dataset.directory")
+    if offenders:
+        raise ConfigError(
+            f"representations {offenders} are out of fold on {directory!r}: every item "
+            "is embedded by the model of the cross-validation fold that held it out, so "
+            "the vectors mix one embedding space per fold and a distance between items "
+            "of different folds means nothing. Only the triplet evaluation, which judges "
+            "each constraint with a single model, accepts them; drop them from this "
+            "evaluation or run it on another corpus"
+        )

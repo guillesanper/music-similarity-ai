@@ -15,6 +15,16 @@ for a configuration and reuse it afterwards. They set
 train one ahead of a run and refuse the extractors that have nothing to train. A
 class attribute rather than a list of names in the command line: a new
 trainable extractor declares itself where it is written.
+
+Some extractors return, on some corpora, *out-of-fold* vectors: each item
+embedded by the model of the cross-validation fold that held it out, so the
+matrix mixes as many embedding spaces as there are folds. They list those
+corpora in :attr:`Extractor.out_of_fold_on`. Such a matrix only supports an
+evaluation that compares items scored by one model at a time, as the triplet
+evaluation does; a distance between two items of different folds means
+nothing, so :func:`musicsim.representations.load_aligned_representations`
+refuses it to every other evaluator. Again a class attribute, for the same
+reason.
 """
 
 from __future__ import annotations
@@ -49,6 +59,10 @@ class Extractor(ABC):
     #: Whether :meth:`extract_all` trains a model first (and
     #: :meth:`training_outcome` reports it). ``musicsim train`` refuses the others.
     trainable: ClassVar[bool] = False
+
+    #: Corpora (``dataset.directory``) on which :meth:`extract_all` returns
+    #: out-of-fold vectors, one model per fold; see the module docstring.
+    out_of_fold_on: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(self, config: Config) -> None:
         self.config = config
