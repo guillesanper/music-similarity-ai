@@ -11,9 +11,12 @@
 # human_siamese faces a change of domain. Neither difference can be read as the
 # effect of the training signal alone.
 #
-# The retrieval evaluator has no paired comparisons yet: the differences against
-# mert are computed from metrics/per_query.csv with
-# musicsim.evaluation.deltas.paired_deltas (bootstrap by artist).
+# Paired differences (metrics/retrieval_deltas.csv): evaluation.retrieval.comparisons
+# declares the family fixed before the first run, 15 pairs, each seed against the
+# same seed: every learned head against mert, and each human-trained head against
+# the genre head. Holm's correction runs over the 45 rows together (15 pairs by 3
+# metrics, column p_holm_family); p_holm is within one group only. The random
+# seeds are controls and stay out of the family.
 #
 # Training: as for the MTT twin, a learned representation without a checkpoint
 # is trained by this run itself, in the same process as the MERT extraction, or
@@ -80,7 +83,18 @@ evaluation:
     enabled: true
     galleries: [fma_test]
     queries: all
+    comparisons:
+      - reference: mert
+        candidates: [siamese_emb_s0, siamese_emb_s1, siamese_emb_s2,
+                     human_mlp_s0, human_mlp_s1, human_mlp_s2,
+                     human_linear_s0, human_linear_s1, human_linear_s2]
+      - reference: siamese_emb_s0
+        candidates: [human_mlp_s0, human_linear_s0]
+      - reference: siamese_emb_s1
+        candidates: [human_mlp_s1, human_linear_s1]
+      - reference: siamese_emb_s2
+        candidates: [human_mlp_s2, human_linear_s2]
 
 outputs:
-  metrics: [retrieval.csv, retrieval_per_genre.csv, per_query.csv]
+  metrics: [retrieval.csv, retrieval_per_genre.csv, per_query.csv, retrieval_deltas.csv]
   figures: []

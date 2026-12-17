@@ -52,29 +52,71 @@ gallery is exactly equal to summing only over the query's real candidates,
 because every excluded or irrelevant position contributes zero to the sum.
 **P@k**, **R@k** and **nDCG@k** then read off the same ranking's first ``k``
 entries — one ranking, every metric, no separate depth bookkeeping.
+
+Paired comparisons
+------------------
+``evaluation.retrieval.comparisons`` declares the confirmatory family of paired
+differences, written to ``metrics/retrieval_deltas.csv``; without it the file is
+not written. It is a list of groups, each a ``reference`` label and the
+``candidates`` labels compared against it (a single mapping is one group)::
+
+    comparisons:
+      - reference: mert
+        candidates: [siamese_emb_s0, siamese_emb_s1, siamese_emb_s2]
+      - reference: siamese_emb_s0
+        candidates: [human_mlp_s0]
+
+Each group is one call to :func:`musicsim.evaluation.deltas.paired_deltas`, with
+the experiment's ``seed``, ``bootstrap.n_resamples`` and ``bootstrap.confidence``
+passed explicitly, and the call is repeated for every gallery, variant and query
+mode the evaluator scored. Why groups rather than one reference: a family can
+compare against more than one reference (e12 compares the human-trained heads
+with ``mert`` and with the genre head of the same seed), and Holm has to run
+over the whole family at once. So the file keeps ``paired_deltas``' own
+``p_holm``/``reject`` (Holm within the group) and adds ``p_holm_family``/
+``reject_family``: Holm over every row of the same gallery, variant and query
+mode, which is the declared family and the one the significance rule reads.
+The unadjusted ``p_value`` does not depend on the grouping, since every call
+draws the same artist resamples.
+
+Negative controls (extractor ``random``) are rejected in ``comparisons`` with a
+``ConfigError`` rather than a warning: a control in the family makes Holm
+stricter for every real comparison, and a logged warning would leave the CSV
+written with the wrong correction.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
+from musicsim.config import ConfigError
 from musicsim.evaluation.base import Evaluator
+from musicsim.evaluation.bootstrap import holm_correction
+from musicsim.evaluation.deltas import paired_deltas
 from musicsim.galleries import GALLERIES, gallery_mask
 from musicsim.registry import register_evaluator
-from musicsim.representations import load_aligned_representations, stage_representations
+from musicsim.representations import (
+    RepresentationSpec,
+    load_aligned_representations,
+    stage_representations,
+)
 from musicsim.runlog import RunLog
 
 __all__ = [
     "DEFAULT_KS",
     "GALLERIES",
+    "ComparisonGroup",
     "RetrievalEvaluator",
     "compute_per_query_metrics",
     "gallery_mask",
     "metrics_from_order",
+    "parse_comparisons",
     "query_rows",
+    "retrieval_deltas",
 ]
 
 #: k = 10 is the headline neighbourhood size (R@10, nDCG@10); the rest are
@@ -234,6 +276,8 @@ class RetrievalEvaluator(Evaluator):
         main_name = self.config.require("extractor.name")
         specs = stage_representations(self.config, stage_cfg, main_name, "retrieval")
         names = [spec.label for spec in specs]
+        # Checked before anything is extracted, so a wrong family fails at once.
+        comparisons = parse_comparisons(stage_cfg.get("comparisons"), specs)
 
         loaded = load_aligned_representations(self.config, index, specs)
         common_ids = loaded.ids
@@ -310,6 +354,24 @@ class RetrievalEvaluator(Evaluator):
 
         per_genre = _summarize_per_genre(per_query, index_common, main_name)
         per_genre.to_csv(run.metrics_dir / "retrieval_per_genre.csv", index=False)
+
+        if comparisons:
+            deltas = retrieval_deltas(
+                per_query,
+                index_common["artist_id"],
+                comparisons,
+                seed=int(self.config.require("seed")),
+                n_resamples=int(self.config.get("bootstrap.n_resamples", 1000)),
+                confidence=float(self.config.get("bootstrap.confidence", 0.95)),
+            )
+            deltas.to_csv(run.metrics_dir / "retrieval_deltas.csv", index=False)
+            run.logger.info(
+                "retrieval: %d paired comparison(s) in %d group(s), %d row(s) of "
+                "retrieval_deltas.csv",
+                sum(len(group.candidates) for group in comparisons),
+                len(comparisons),
+                len(deltas),
+            )
 
         run.logger.info(
             "retrieval: %d representation(s), %d galler(y/ies), %d near-duplicate pair(s), "
@@ -411,3 +473,127 @@ def _summarize_per_genre(
         .mean()
         .rename(columns={"value": f"P@{headline_k}"})
     )
+
+
+#: Significance level of every Holm decision in ``retrieval_deltas.csv``.
+_ALPHA = 0.05
+
+#: Negative controls: never part of the confirmatory family (see the module docstring).
+_CONTROL_EXTRACTORS = frozenset({"random"})
+
+
+@dataclass(frozen=True)
+class ComparisonGroup:
+    """One ``reference`` and the ``candidates`` compared against it: one ``paired_deltas`` call."""
+
+    reference: str
+    candidates: tuple[str, ...]
+
+
+def parse_comparisons(raw: object, specs: Sequence[RepresentationSpec]) -> list[ComparisonGroup]:
+    """The groups of ``evaluation.retrieval.comparisons``, checked against the evaluated ``specs``.
+
+    ``None`` means no comparisons. Every label must be one of the representations
+    the evaluator scores; a pair may appear only once in the whole family, since
+    Holm would otherwise count it twice; controls are refused (module docstring).
+    """
+    if raw is None:
+        return []
+    groups_raw = [raw] if isinstance(raw, Mapping) else raw
+    # Config freezes YAML lists into tuples.
+    if not isinstance(groups_raw, list | tuple) or not groups_raw:
+        raise ConfigError(
+            "evaluation.retrieval.comparisons must be a non-empty list of "
+            f"{{reference, candidates}} mappings (or one mapping), got {raw!r}"
+        )
+    extractor_of = {spec.label: spec.extractor for spec in specs}
+    groups: list[ComparisonGroup] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for position, entry in enumerate(groups_raw):
+        where = f"evaluation.retrieval.comparisons[{position}]"
+        if not isinstance(entry, Mapping) or set(entry) != {"reference", "candidates"}:
+            raise ConfigError(
+                f"{where} must be a mapping with exactly the keys 'reference' and "
+                f"'candidates', got {entry!r}"
+            )
+        reference, candidates = entry["reference"], entry["candidates"]
+        if not isinstance(reference, str):
+            raise ConfigError(f"{where}.reference must be one label, got {reference!r}")
+        if not isinstance(candidates, list | tuple) or not candidates:
+            raise ConfigError(
+                f"{where}.candidates must be a non-empty list of labels, got {candidates!r}"
+            )
+        for label in [reference, *candidates]:
+            if label not in extractor_of:
+                raise ConfigError(
+                    f"{where} names {label!r}, which retrieval does not evaluate; "
+                    f"expected one of {list(extractor_of)}"
+                )
+            if extractor_of[label] in _CONTROL_EXTRACTORS:
+                raise ConfigError(
+                    f"{where} names {label!r} (extractor {extractor_of[label]!r}), a negative "
+                    "control; expected only confirmatory representations, since a control "
+                    "in the family makes Holm stricter for every real comparison"
+                )
+        if reference in candidates:
+            raise ConfigError(
+                f"{where}: reference {reference!r} is also a candidate; expected it apart"
+            )
+        if len(set(candidates)) != len(candidates):
+            raise ConfigError(f"{where}.candidates has repeated labels: {candidates}")
+        for candidate in candidates:
+            if (candidate, reference) in seen_pairs:
+                raise ConfigError(
+                    f"{where}: the pair {candidate!r} - {reference!r} is already in an "
+                    "earlier group; expected each pair once in the family"
+                )
+            seen_pairs.add((candidate, reference))
+        groups.append(ComparisonGroup(reference=reference, candidates=tuple(candidates)))
+    return groups
+
+
+def retrieval_deltas(
+    per_query: pd.DataFrame,
+    artist_by_id: pd.Series,
+    groups: Sequence[ComparisonGroup],
+    *,
+    seed: int,
+    n_resamples: int,
+    confidence: float,
+) -> pd.DataFrame:
+    """``paired_deltas`` per group and per ``(gallery, variant, queries)``, with Holm per family.
+
+    Columns: those of :func:`musicsim.evaluation.deltas.paired_deltas`, then
+    ``p_holm_family`` and ``reject_family``, Holm over every row that shares the
+    gallery, variant and query mode (the declared family). Rows follow the
+    order of ``per_query``'s combinations, then of ``groups``.
+    """
+    if not groups:
+        raise ValueError("groups is empty; expected at least one comparison group")
+    combos = per_query[["gallery", "variant", "queries"]].drop_duplicates()
+    families: list[pd.DataFrame] = []
+    for gallery_name, variant, queries_mode in combos.itertuples(index=False):
+        family = pd.concat(
+            [
+                paired_deltas(
+                    per_query,
+                    artist_by_id,
+                    candidates=list(group.candidates),
+                    reference=group.reference,
+                    gallery=gallery_name,
+                    variant=variant,
+                    queries=queries_mode,
+                    n_resamples=n_resamples,
+                    confidence=confidence,
+                    alpha=_ALPHA,
+                    seed=seed,
+                )
+                for group in groups
+            ],
+            ignore_index=True,
+        )
+        holm = holm_correction(family["p_value"].to_numpy(), alpha=_ALPHA)
+        family["p_holm_family"] = holm.adjusted_pvalues
+        family["reject_family"] = family["p_holm_family"] < _ALPHA
+        families.append(family)
+    return pd.concat(families, ignore_index=True)

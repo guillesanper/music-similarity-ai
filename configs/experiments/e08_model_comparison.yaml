@@ -42,9 +42,11 @@
 #       --extractor siamese_mel -o seed=42 -o extractor.training.margin=0.25 \
 #       -o extractor.training.lr=1.0e-4 -o runtime.training_device=cuda
 #
-# The retrieval evaluator has no paired comparisons yet: the differences against
-# mert are computed from metrics/per_query.csv with
-# musicsim.evaluation.deltas.paired_deltas (bootstrap by artist).
+# Paired differences (metrics/retrieval_deltas.csv): evaluation.retrieval.comparisons
+# declares the family before the run, every trained model and seed against mert
+# (15 pairs), with Holm's correction over the 45 rows together (15 pairs by 3
+# metrics, column p_holm_family). mfcc and acoustic, untrained like mert, and the
+# random control are not candidates and stay out of the family.
 #
 # Training: a trained representation without a checkpoint is trained by this
 # run itself, in the same process as the MERT extraction (MERT switches
@@ -141,7 +143,14 @@ evaluation:
     enabled: true
     galleries: [fma_test]
     queries: all
+    comparisons:
+      - reference: mert
+        candidates: [siamese_emb_s0, siamese_emb_s1, siamese_emb_s2,
+                     siamese_desc_s0, siamese_desc_s1, siamese_desc_s2,
+                     siamese_mel_s0, siamese_mel_s1, siamese_mel_s2,
+                     triplet_mel_s0, triplet_mel_s1, triplet_mel_s2,
+                     cnn_s0, cnn_s1, cnn_s2]
 
 outputs:
-  metrics: [retrieval.csv, retrieval_per_genre.csv, per_query.csv]
+  metrics: [retrieval.csv, retrieval_per_genre.csv, per_query.csv, retrieval_deltas.csv]
   figures: []
