@@ -352,11 +352,13 @@ under perturbation (e07).}
 \subsection{Structure of the graph}
 \label{sec:results-structure}
 
-\emph{Proxy-based (genre) evidence only. Provisional: figures from the e03 run
-of 6 November 2026; they are regenerated into \texttt{report/tables/generated}
-before submission.} \todo{Replace the numbers in this subsection by the generated
-table, and add the three figures of the run (k-occurrence distribution, community
-sizes, community $\times$ genre matrix).}
+\emph{Proxy-based (genre) evidence only. Provisional. Figures from the e03 run
+of 20 December 2026 (commit \texttt{7f30750}, folders
+\texttt{20261220-121120\_d98dd2e7} for \texttt{fma\_test} and
+\texttt{20261220-122549\_eca4698e} for \texttt{fma\_all}). The tables of this
+subsection are typed by hand from \texttt{structure.csv},
+\texttt{structure\_deltas.csv} and \texttt{graph\_pairs.csv}: there is no export
+stage yet that generates them.}
 
 On \texttt{fma\_test} (795 nodes after collapsing 5 near-duplicates, $k=10$)
 the MFCC graph is clearly more structured than the random control, on the three
@@ -364,7 +366,7 @@ headline metrics (Table~\ref{tab:structure-test}). Its k-occurrence is
 right-skewed (skewness 2.37, interval over artist subsamples [1.96, 2.62]) where
 that of a random embedding is almost symmetric (0.18, [0.05, 0.33]); label
 homophily is 0.35 [0.33, 0.39] against 0.12 [0.12, 0.15], and the NMI between
-Louvain communities and genre is 0.19 [0.15, 0.22] against 0.03 [0.03, 0.04].
+Louvain communities and genre is 0.19 [0.15, 0.22] against 0.03 [0.02, 0.04].
 The intervals do not overlap. Both graphs are one connected component. As
 expected, the neighbour-vote accuracy follows homophily (0.24 against 0.07),
 and is a description of the graph, not a classifier score
@@ -382,7 +384,7 @@ interval. Proxy-based family. Provisional.}
  & Skewness of $N_{10}$ & Label homophily & NMI Louvain--genre \\
 \hline
 \texttt{mfcc}      & 2.37 [1.96, 2.62] & 0.35 [0.33, 0.39] & 0.19 [0.15, 0.22] \\
-\texttt{random\_s0} & 0.18 [0.05, 0.33] & 0.12 [0.12, 0.15] & 0.03 [0.03, 0.04] \\
+\texttt{random\_s0} & 0.18 [0.05, 0.33] & 0.12 [0.12, 0.15] & 0.03 [0.02, 0.04] \\
 \hline
 \end{tabular}
 \end{table}
@@ -398,9 +400,16 @@ Three points qualify these numbers.
         0.327 against 0.125, and the giant component holds all the nodes. The NMI is
         0.133 for \texttt{mfcc}, below the range of 0.15 to 0.30 the plan
         expected; the Louvain resolution was left at 1 and not tuned to enter
-        that range. \todo{Say whether this is read as a weaker alignment between
-        timbre communities and genre at this scale, after the per-community genre
-        matrix has been inspected.}
+        that range. The community $\times$ genre matrix of this graph
+        (Figure~\ref{fig:structure-community-genre}) shows eight communities of
+        363 to 1456 nodes in which the most frequent genre makes up between 23 and
+        43\,\% of the nodes (32\,\% on average over the nodes), against the 12.5\,\%
+        of a balanced draw over eight genres. No community is dominated by one
+        genre. Hip-Hop is the most concentrated: 565 of its 1000 tracks fall in a
+        single community. Rock and International are the most frequent genre of
+        two communities each, and Experimental and Pop of none. This describes the
+        matrix and does not explain it: no analysis of the cause (for example, of
+        the acoustic content of each community) has been made.
   \item \textbf{Intervals are not centred on the point estimate.} The subsamples
         have 80\,\% of the artists and therefore fewer nodes, which changes the
         k-occurrence and the communities; the estimate on the full gallery can
@@ -411,14 +420,60 @@ Three points qualify these numbers.
 Reducing MFCC with PCA changes the graph progressively. The neighbour Jaccard@10
 between the MFCC graph and its PCA reduction is 0.94 at 64 dimensions, 0.80 at 48,
 0.64 at 32 and 0.40 at 16, while it is 0.007 to 0.008 between MFCC and any of the
-three random draws, and 0.008 among the random draws themselves. The latter is
+three random draws, and 0.005 to 0.008 among the random draws themselves. The latter is
 the floor of a graph without structure; whether the differences between
 \emph{trained} representations exceed the noise between seeds of the same model
 is a question for the criterion of Section~\ref{sec:pq-criterion} and cannot be
-answered with the representations available so far. \todo{PCA deltas of the
-headline metrics against the untouched embedding, with their paired intervals,
-from \texttt{structure\_deltas.csv}; \texttt{mert} rows when the model is
-extracted on both galleries.}
+answered with the representations available so far.
+
+Table~\ref{tab:structure-pca} gives the change of the three headline metrics
+with the PCA reduction, paired by artist with the untouched embedding. The
+skewness falls with fewer components (by 0.99 at 16, interval
+$[-1.27, -0.57]$), and so does homophily at 16 and 32 components. The change of
+the NMI is small at every size and its interval includes zero in all four
+cases. At 64 components no interval excludes zero.
+
+\begin{table}[t]
+\centering
+\caption{Change of the headline structure metrics of the PCA reductions of
+\texttt{mfcc} against the untouched embedding, \texttt{fma\_test}, $k=10$.
+Interval: 2.5th--97.5th percentile of the difference over 200 paired subsamples
+of 80\,\% of the artists; a sensitivity interval, not a confidence interval.
+Proxy-based family.}
+\label{tab:structure-pca}
+\begin{tabular}{lccc}
+\hline
+Components & $\Delta$ skewness of $N_{10}$ & $\Delta$ homophily & $\Delta$ NMI \\
+\hline
+16 & $-0.99$ [$-1.27$, $-0.57$] & $-0.034$ [$-0.042$, $-0.018$] & $-0.013$ [$-0.022$, $0.009$] \\
+32 & $-0.32$ [$-0.58$, $-0.21$] & $-0.019$ [$-0.022$, $-0.009$] & $-0.012$ [$-0.022$, $0.012$] \\
+48 & $-0.18$ [$-0.34$, $-0.07$] & $-0.010$ [$-0.010$, $0.001$] & $-0.010$ [$-0.018$, $0.016$] \\
+64 & $-0.03$ [$-0.10$, $0.01$] & $-0.002$ [$-0.002$, $0.002$] & $-0.006$ [$-0.015$, $0.014$] \\
+\hline
+\end{tabular}
+\end{table}
+
+\figuraEx{generated/structure_k_occurrence_fma_test}{width=0.8\textwidth}{fig:structure-k-occurrence}{Complementary
+  cumulative distribution (fraction of nodes with k-occurrence at least $N_{10}$,
+  logarithmic axes) of the k-occurrence on \texttt{fma\_test} ($k=10$, 795 nodes) for
+  \texttt{mfcc}, its PCA reductions and the three random draws. Proxy-based
+  family; the k-occurrence itself uses no labels.}
+
+\figuraEx{generated/structure_community_sizes_fma_test}{width=0.8\textwidth}{fig:structure-community-sizes}{Sizes
+  of the Louvain communities on \texttt{fma\_test} ($k=10$, 795 nodes), largest
+  first, on logarithmic axes. The \texttt{mfcc} graph and its reductions have
+  four to six communities; the random draws, fifteen to seventeen.
+  Proxy-based family.}
+
+\figuraEx{generated/structure_community_genre_fma_all_mfcc}{width=0.8\textwidth}{fig:structure-community-genre}{Genre
+  composition of the Louvain communities of the \texttt{mfcc} graph on
+  \texttt{fma\_all} ($k=10$, 7978 nodes), communities ordered by size. Each row
+  adds to one. Proxy-based family: the genre labels are the same ones against
+  which the NMI is measured.}
+
+\todo{Rows of \texttt{mert} and of the three seeds of \texttt{siamese\_emb} in
+Tables~\ref{tab:structure-test} and~\ref{tab:structure-pca}, once the graphs of
+the learned representations have been built.}
 
 \section{Model comparison}
 \label{sec:results-comparison}
