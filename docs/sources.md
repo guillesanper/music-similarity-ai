@@ -424,6 +424,26 @@ experiment `e03`.
 *Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
 to `[verified]`.
 
+### `Schnitzer2012` — Local and Global Scaling Reduce Hubs in Space `[to read]`
+URL: pending (not yet located).
+
+Dominik Schnitzer, Arthur Flexer, Markus Schedl and Gerhard Widmer. *Journal of
+Machine Learning Research* 13, 2012. Title, authors and venue are cited from
+memory and **not yet checked against the primary source**; volume, pages and URL
+are pending. The paper itself is not yet read.
+
+*What it gives.* Mutual proximity, the rescaling of a distance by how each of
+the two items ranks the other among its distances to the whole gallery, proposed
+to reduce hubness. It is the method behind the `mutual_proximity` graph variant.
+
+*Where it is used.* `musicsim/graphs/variants.py` and experiment `e06`, where
+the variant is compared with plain kNN graphs.
+
+*Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
+to `[verified]`. What the repository's implementation does with the method (its
+distribution model, if any, and its cubic cost) has to be checked against the
+paper before the report describes it as Schnitzer et al.'s method.
+
 ### `Blondel2008` — Fast unfolding of communities in large networks `[to read]`
 URL: pending (not yet located).
 
