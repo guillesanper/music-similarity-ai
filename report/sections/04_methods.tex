@@ -278,9 +278,61 @@ a directed GraphML file that opens in Gephi or Cytoscape
 GraphML node, because that format cannot store a missing value and an empty
 string would be indistinguishable from a real label.
 
-\todo{The variants of the graph: mutual kNN, the $\varepsilon$ threshold, mutual
-proximity, and weighted against unweighted edges. Written with the variants
-block, not with the structure block.}
+\subsection{Variants of the graph}
+\label{sec:graph-variants}
+
+The canonical graph is one way of deciding who is connected to whom. To test
+whether a conclusion about representations depends on that choice, seven
+variants are built on the same gallery and on the same L2-normalised vectors
+(\texttt{musicsim/graphs/\{knn, variants\}.py}). All of them use the cosine
+similarity, exclude the node itself by row index and refuse to keep it as a
+neighbour, since a self-neighbour is neither a mutual neighbour nor a threshold
+edge. The list is closed and was fixed before any result was seen.
+
+\paragraph{kNN with $k\in\{5,10,20,50\}$.} The canonical builder with another
+number of neighbours. $k=10$ is the canonical graph.
+
+\paragraph{Mutual kNN.} The edge $i\to j$ exists only if $j$ is among the $k=10$
+neighbours of $i$ \emph{and} $i$ is among those of $j$. Rows keep at most $k$
+slots and are padded at the end; a node with no reciprocal neighbour is isolated.
+
+\paragraph{$\varepsilon$ threshold.} Every pair whose cosine similarity reaches a
+global threshold is connected, in both directions. The threshold is not a free
+parameter: it is chosen so that the graph has as many directed edges as the
+canonical kNN, $N\times k$, that is, it is the $N k$-th largest off-diagonal
+similarity of the gallery, computed without labels. This \emph{equal number of
+edges} rule is what makes the comparison with the kNN graph about \emph{where}
+the edges are and not about how many there are. The graph is symmetric and,
+unlike a kNN graph, it may leave nodes isolated, and the fraction of them is
+reported because it is what separates a threshold from a neighbourhood. With
+ties at the threshold every tied pair is kept, so the edge count may exceed
+$N k$.
+
+\paragraph{Mutual proximity.} In the empirical version of Schnitzer et
+al.~\todo{cite once the paper has been read and the entry moved to the
+bibliography}, the similarity of a pair is replaced by
+\[
+  \mathrm{MP}(i,j) \;=\; \frac{1}{N-2}\,\Bigl|\bigl\{\,l\neq i,j \;:\;
+  s(i,l) < s(i,j)\ \text{and}\ s(j,l) < s(j,i)\,\bigr\}\Bigr|,
+\]
+the fraction of the other items that are less similar to both members of the
+pair than they are to each other, and the graph is the kNN over $\mathrm{MP}$
+with $k=10$. It only uses comparisons, so it does not change under any strictly
+increasing transformation of the similarity, and it is symmetric. It is an
+integer count divided by $N-2$, so ties are frequent; they are broken by cosine
+similarity and then by row position, which keeps the graph deterministic. The
+edge weight is $\mathrm{MP}$, which can be $0$ on a real edge, so these graphs
+are used as unweighted. The cost is cubic: the dense $N\times N$ similarity
+matrix stays in memory and the loop is $O(N^3)$ in time. That is immediate for
+the 800 tracks of \texttt{fma\_test} and impractical for several thousand; a
+Gaussian approximation would be needed and is not implemented, so the
+experiment refuses a gallery larger than 2\,000 nodes instead of running for
+hours.
+
+\paragraph{Weighted and unweighted edges.} In these variants the weight of an
+edge only orders a row; it is never used as a quantity, because the cosine can be
+non-positive and $\mathrm{MP}$ can be zero. Graphs with meaningful weights are
+the fuzzy graphs of Section~\ref{sec:fuzzy-methods}.
 
 \section{Similarity measures}
 \label{sec:similarity-measures}

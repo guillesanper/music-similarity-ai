@@ -377,9 +377,81 @@ structure metric that does not use any label, and the report says so wherever it
 is read. All structure numbers on FMA belong to that family until the human
 judgements of MagnaTagATune are available.
 
-\todo{Robustness: neighbour-set Jaccard@k and $\Delta$R@10 under noise, gain,
-pitch shift, time stretch and cropping; and mutual proximity. Written with the
-robustness experiment, not with this block.}
+\paragraph{Graph variants: ranking and completion.} The variants of
+Section~\ref{sec:graph-variants} are scored with the retrieval metrics of
+Section~\ref{sec:retrieval-protocol} (R@10, MAP, nDCG@10), on \texttt{fma\_test}
+and under the \texttt{dedup} variant as headline. Unlike the structure block,
+the graph is built over \emph{all} 800 tracks, near-duplicates included, because
+every track is a query and the ranking must cover the rows it ranks. A query is
+ranked lexicographically: first the neighbours its row gives it, in the order of
+the graph, then every remaining candidate by cosine similarity. A neighbour
+inside the exclusion group of the query is dropped, not ranked, and the cosine
+fills the hole. This is what lets a row with fewer than ten neighbours (mutual
+kNN, the threshold graph) be scored on the same amount of evidence as a full one.
+The price is that part of the ranking of such a query is cosine and not graph.
+It is not hidden: the \emph{completed fraction} is the share of queries whose
+top ten partly comes from the fill, and is reported next to every metric,
+together with the fraction of isolated nodes.
+
+Two consequences follow, and the reader should not take them as findings. The
+recall, MAP and nDCG@10 of the variants \texttt{knn5}, \ldots, \texttt{knn50} are
+identical \emph{by construction}: a kNN row is the cosine order truncated, and
+the fill continues it, so the ranking is the cosine ranking whatever $k$ is.
+Only the completed fraction changes with $k$ (it is $1$ for $k=5$). And the more
+a variant completes, the closer its metrics are to those of the cosine ranking
+for reasons that have nothing to do with the structure of the graph.
+
+\paragraph{Graph variants: reading the result.} The result is the matrix of
+differences, for each variant, between every representation and the reference
+(\texttt{mfcc}) in each headline metric: the artist-clustered paired bootstrap
+interval of Section~\ref{sec:uncertainty} with 1\,000 resamples whose indices do
+not depend on the representation. The \emph{sign} of a difference is $+1$ or
+$-1$ when the 95\,\% interval excludes $0$, and $0$ otherwise. A conclusion about
+representations is called robust to the graph if the sign of its difference is the
+same under every variant. There is no p-value and no correction for multiple
+comparisons: this is a sensitivity analysis, it belongs to no family of
+significance tests, and its intervals describe the sampling of artists, not a
+decision.
+
+\paragraph{Robustness to audio degradation.} The question is whether the
+neighbourhood of a clip changes when its audio is degraded, not whether a
+degraded clip finds itself. The gallery is therefore the \emph{original} clips of
+\texttt{fma\_test}; the query is the perturbed version of a clip. The query's own
+original and its near-duplicates are excluded from its candidates. Perturbations
+are applied to the decoded waveform and the features are extracted again from it;
+the scaler and the PCA are fitted once on the training split of the original
+features, and the perturbed vectors go through those same fitted parameters. Each
+perturbation keeps the length of the clip, so the log-mel spectrogram has the
+same number of frames: time stretching is trimmed or padded with silence at the
+end, and a crop keeps the central window with silence around it, so the silence
+is part of what a crop does. Noise is scaled to the requested signal-to-noise
+ratio using the realised noise power. A gain is not clipped.
+
+The conditions are a closed list: additive noise at 30, 20 and 10\,dB SNR; gain
+of $\pm6$\,dB; pitch shift of $\pm1$ and $\pm2$ semitones; time stretch by
+factors 0.9 and 1.1; and a central crop to 15 and 10 seconds. The audio of every
+clip is read, so the perturbed features are never taken from the cache of the
+originals, and only extractors verified to respect this are admitted.
+\texttt{random} carries no audio and is not part of this experiment.
+
+The baseline of every comparison is the \texttt{identity} condition, which goes
+through exactly the same path with the waveform unchanged, and not the cached
+features of the original clip. The cached originals may come from a spectrogram
+stored in half precision while every perturbed clip is computed in single
+precision; against \texttt{identity} the whole difference measured is due to the
+perturbation. The half- against single-precision gap is reported on its own, as a
+control row. \texttt{identity} must give a Jaccard@10 of $1$ and differences of
+exactly $0$: it is a property of the pipeline and is tested as such.
+
+Per condition the report gives: the neighbour-set Jaccard@10 between the top ten
+of the perturbed query and that of the \texttt{identity} query (interval by
+artist); the differences in R@10, MAP and nDCG@10, perturbed minus
+\texttt{identity}, with the artist-clustered paired interval; and the position of
+the original clip over the whole gallery, where it \emph{can} appear (median and
+fraction at position 1, without an interval). Differences are read by sign, as
+for the variants, and the experiment is in no family of significance tests.
+Both experiments measure similarity by genre labels, the proxy-based family
+of conclusions (Section~\ref{sec:structure-protocol}).
 
 \section{Similarity measures and classical classifiers}
 \label{sec:similarity-measures-protocol}

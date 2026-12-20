@@ -624,7 +624,138 @@ representations on human judgements is not significant at this sample size.
 \section{Sensitivity}
 \label{sec:results-sensitivity}
 
-\todo{Robustness questions. Experiments e06, e07. kNN against mutual kNN
-against the $\varepsilon$ threshold, with and without mutual proximity (e06);
-neighbour stability under each perturbation (e07); state whether the sign of
-the headline deltas changes under any crisp graph variant.}
+\emph{Proxy-based (genre) evidence only, \texttt{fma\_test}. Sensitivity
+analysis: every difference is read by the sign of its interval; none of these
+tables belongs to a family of significance tests, and no p-value is reported.
+Provisional: figures from the runs of 20 December 2026 (commit \texttt{6a06681},
+folders \texttt{e06\_graph\_variants/20261220-120008\_35ead2e3} and
+\texttt{e07\_robustness/20261220-120059\_2d60fcd3}, two runs each with identical
+CSV files), to be regenerated from a clean tree with 10\,000 resamples.}
+\todo{Replace by the generated tables; add the sign-matrix figure of e06 and the
+two robustness curves of e07 (\texttt{figures/sign\_matrix\_fma\_test},
+\texttt{figures/robustness\_jaccard@10}, \texttt{figures/robustness\_delta\_R@10}).}
+
+\subsection{Does the graph change the conclusions about representations?}
+\label{sec:results-variants}
+
+The question of experiment e06 is whether the difference between a
+representation and \texttt{mfcc} keeps its sign when the graph is defined
+differently (Section~\ref{sec:graph-variants}). The representations compared are
+\texttt{mfcc}, its PCA reductions to 16, 32, 48 and 64 components, and three
+draws of the random control, each minus \texttt{mfcc} in R@10, MAP and nDCG@10,
+with the intervals of Section~\ref{sec:uncertainty} (1\,000 resamples).
+
+\begin{table}[t]
+  \centering
+  \caption[Sign of the differences against \texttt{mfcc} under seven graphs]{Sign
+    of the difference with \texttt{mfcc} (representation minus \texttt{mfcc}) in
+    (R@10, MAP, nDCG@10) for each graph variant, \texttt{fma\_test},
+    \texttt{dedup} variant. $-$: the 95\,\% interval is below 0; $0$: it
+    contains 0; no cell is positive. Artist-clustered paired bootstrap, 1\,000
+    resamples. The three random draws give the same row. Family A (genre
+    proxy); sensitivity analysis, no significance family. Experiment e06.}
+  \label{tab:variants-signs}
+  \small
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    Representation & kNN 5 & kNN 10 & kNN 20 & kNN 50 & Mutual kNN & $\varepsilon$ & Mutual prox. \\
+    \midrule
+    \texttt{mfcc\_pca16} & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ \\
+    \texttt{mfcc\_pca32} & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ \\
+    \texttt{mfcc\_pca48} & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ & $0\,{-}\,0$ \\
+    \texttt{mfcc\_pca64} & $000$ & $000$ & $000$ & $000$ & $000$ & $000$ & $000$ \\
+    \texttt{random} (3 seeds) & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ & $---$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The sign of no difference changes from one graph to another in the sense of
+reversing: there is no positive cell in Table~\ref{tab:variants-signs}. The rows
+of \texttt{mfcc\_pca16}, \texttt{mfcc\_pca32} and the random control are negative
+under the seven graphs, and the row of \texttt{mfcc\_pca64} has an interval that
+contains 0 under the seven. The only cell that differs from its row is
+\texttt{mfcc\_pca48} under mutual proximity, where the intervals of R@10 and
+nDCG@10 contain 0 (R@10: $-0.0002$, interval $[-0.0006, 0.0004]$) and that of MAP
+does not. The magnitudes are small: against \texttt{mfcc}, the reductions lose
+between $0.0035$ (16 components) and $0.0001$ (64) of R@10 under the canonical
+graph, and the random control loses about $0.022$, against $0.0350$ of
+\texttt{mfcc}.
+
+Two cautions go with this reading. First, the metrics of the kNN variants with
+different $k$ are identical by construction (Section~\ref{sec:structure-protocol}),
+so the four kNN columns carry one piece of evidence, not four. Second, the
+variants that give fewer than ten neighbours are partly cosine ranking. For
+\texttt{mfcc}, the share of queries whose top ten was completed from the cosine
+is $0.974$ for mutual kNN and $0.771$ for the $\varepsilon$ graph, and the
+fractions of isolated nodes are $0.119$ and $0.434$; for the kNN graph with
+$k=10$ and for mutual proximity the completed fraction is $0.0125$ and there are
+no isolated nodes. The R@10 of \texttt{mfcc} is $0.0350$ under the kNN graphs,
+mutual kNN and the $\varepsilon$ graph, and $0.0343$ under mutual proximity.
+The stability of the sign across the first three is therefore weaker evidence
+than its count of columns suggests.
+
+\subsection{Do a clip's neighbours survive a degradation of its audio?}
+\label{sec:results-robustness}
+
+Experiment e07 degrades the audio of each of the 800 clips of \texttt{fma\_test}
+and asks which of its ten neighbours remain (Section~\ref{sec:structure-protocol}).
+It is run on \texttt{mfcc} and on \texttt{mfcc\_pca32}. The \texttt{identity}
+condition gives a Jaccard@10 of exactly $1$ and differences of exactly $0$ in
+R@10 for both, and the control row of the half- against single-precision gap
+gives $1.000$ for \texttt{mfcc} and $0.9998$ for \texttt{mfcc\_pca32}.
+
+\begin{table}[t]
+  \centering
+  \caption[Stability of the neighbours under audio degradation]{Neighbour-set
+    Jaccard@10 against the \texttt{identity} query, and difference in R@10
+    (perturbed minus \texttt{identity}) with its 95\,\% artist-clustered paired
+    interval, per condition. Gain is $\pm6$\,dB, with identical values at both
+    levels. \texttt{fma\_test}, 800 clips. Family A (genre proxy); sensitivity
+    analysis, no significance family. Experiment e07.}
+  \label{tab:robustness}
+  \small
+  \begin{tabular}{@{}llcccc@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Jaccard@10} & \multicolumn{2}{c}{$\Delta$R@10 [interval]} \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    Condition & Level & \texttt{mfcc} & \texttt{pca32} & \texttt{mfcc} & \texttt{pca32} \\
+    \midrule
+    Noise & 30\,dB & 0.500 & 0.498 & $-0.0023$ $[-0.0040, -0.0002]$ & $-0.0014$ $[-0.0035, 0.0006]$ \\
+    Noise & 20\,dB & 0.237 & 0.236 & $-0.0083$ $[-0.0125, -0.0030]$ & $-0.0065$ $[-0.0112, -0.0021]$ \\
+    Noise & 10\,dB & 0.094 & 0.091 & $-0.0179$ $[-0.0246, -0.0089]$ & $-0.0153$ $[-0.0225, -0.0076]$ \\
+    Gain & $\pm6$\,dB & 1.000 & 1.000 & $0$ $[0, 0]$ & $0$ $[0, 0]$ \\
+    Pitch & $-2$ & 0.274 & 0.292 & $-0.0020$ $[-0.0044, -0.0000]$ & $-0.0008$ $[-0.0026, 0.0013]$ \\
+    Pitch & $-1$ & 0.437 & 0.460 & $-0.0003$ $[-0.0017, 0.0009]$ & $0.0003$ $[-0.0008, 0.0016]$ \\
+    Pitch & $+1$ & 0.503 & 0.499 & $-0.0008$ $[-0.0016, -0.0002]$ & $-0.0006$ $[-0.0014, 0.0003]$ \\
+    Pitch & $+2$ & 0.314 & 0.314 & $-0.0025$ $[-0.0041, -0.0010]$ & $-0.0018$ $[-0.0035, -0.0002]$ \\
+    Tempo & $\times0.9$ & 0.413 & 0.393 & $0.0002$ $[-0.0006, 0.0009]$ & $-0.0000$ $[-0.0008, 0.0008]$ \\
+    Tempo & $\times1.1$ & 0.354 & 0.342 & $-0.0021$ $[-0.0045, 0.0002]$ & $-0.0016$ $[-0.0030, 0.0000]$ \\
+    Crop & 15\,s & 0.083 & 0.072 & $-0.0145$ $[-0.0198, -0.0075]$ & $-0.0125$ $[-0.0171, -0.0068]$ \\
+    Crop & 10\,s & 0.054 & 0.045 & $-0.0192$ $[-0.0256, -0.0103]$ & $-0.0161$ $[-0.0221, -0.0092]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Three observations, all descriptive. The neighbourhood is untouched by a change
+of gain: the Jaccard@10 is $1$ and the difference in R@10 is $0$ at both levels
+for both representations (the difference in MAP is of the order of $10^{-7}$).
+It degrades monotonically with the noise: from $0.500$ at 30\,dB to $0.237$ at
+20\,dB and $0.094$ at 10\,dB for \texttt{mfcc}, with the original clip at position 1 of the whole gallery for its own noisy version in $0.988$, $0.754$ and $0.139$ of the
+cases. And the two cropped conditions are the least stable ($0.083$ and $0.054$),
+although their difference in R@10 ($-0.0145$ and $-0.0192$) is of the same order
+as that of the noise at 10\,dB. Pitch shift and time stretch move the
+neighbours (Jaccard between $0.27$ and $0.50$ for \texttt{mfcc}), but, for \texttt{mfcc}, the
+intervals of the difference in R@10 for pitch $-1$ and for both tempo factors
+contain 0: the neighbours change without the retrieval of genre changing in a
+way that can be separated from the sampling of artists. The Jaccard@10 of
+\texttt{mfcc} and of \texttt{mfcc\_pca32} differs by at most $0.03$ in every
+condition, and the intervals of the difference in R@10 of \texttt{mfcc\_pca32}
+contain 0 in a few more conditions (noise at 30\,dB, pitch $-2$ and $+1$) than
+those of \texttt{mfcc}; the table gives both, and no comparison between the two
+is made here.
+
+The sign of the headline differences is therefore stable across the crisp graph
+variants tried, and the neighbourhoods of \texttt{mfcc} are stable under gain and
+fragile under noise and cropping. What is not known yet is whether the learned
+representations behave in the same way: these experiments contain only
+\texttt{mfcc}, its PCA, and the random control.

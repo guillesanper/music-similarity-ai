@@ -168,6 +168,36 @@ computed by hand (a directed ring, a star, two cliques with aligned labels) and
 one test checks that homophily and the P@10 of the retrieval code coincide
 (\texttt{tests/test\_structure.py}).
 
+\paragraph{Sensitivity of the conclusions (draft).} I wrote the code that asks
+whether a conclusion about representations survives a change of graph or a
+degradation of the audio, and the experiments e06 and e07 that run it. The graph
+variants (mutual kNN, the $\varepsilon$ threshold with the edge count of the
+kNN graph, and mutual proximity) are in \texttt{musicsim/graphs/variants.py};
+the ranking that makes a row with fewer than ten neighbours comparable with a
+full one is in \texttt{musicsim/evaluation/graph\_retrieval.py}, the evaluator
+in \texttt{musicsim/evaluation/variants.py}. The perturbations of the waveform
+are in \texttt{musicsim/perturbations.py}, the two measures specific to
+robustness in \texttt{musicsim/evaluation/robustness.py} and the evaluator in
+\texttt{robustness\_evaluator.py}. The configurations are
+\texttt{configs/experiments/e06\_graph\_variants.yaml} and
+\texttt{e07\_robustness.yaml}.
+
+Three problems shaped the design. First, a variant may give a query fewer than
+ten neighbours, so the metrics of different variants would rest on different
+amounts of evidence; every ranking is therefore completed with the cosine order
+and the fraction of completed queries is reported beside the metrics, which also
+shows how much of a variant's result is graph and how much is cosine. A
+consequence I found and documented is that the kNN variants with different $k$
+give identical retrieval by construction. Second, the cached features of the
+original clips would have been handed back for a perturbed clip, so the
+perturbed features are extracted without the cache and the comparison is made
+against an \texttt{identity} condition that goes through the same path; the gap
+between the two precisions is reported on its own. Third, a sensitivity analysis
+invites reading intervals as tests, so I made it explicit that these tables are
+read by sign and belong to no family of significance tests. The tests use small
+graphs computed by hand, and one test checks that \texttt{identity} gives a
+Jaccard of exactly 1 (\texttt{tests/test\_robustness\_evaluator.py}).
+
 \todo{Both authors: state jointly-owned work explicitly, since the baseline and
 the shared interface contract (datasets, MFCC, the kNN graph, retrieval), the
 final model comparison (e08, e09, conclusions and the introduction) and this
