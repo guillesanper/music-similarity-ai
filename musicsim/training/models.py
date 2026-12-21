@@ -22,7 +22,7 @@ project's choice, a common small design for 128-band spectrograms.
 **No bias before BatchNorm.** A ``Linear`` or ``Conv2d`` followed by BatchNorm
 has no bias: BatchNorm subtracts the batch mean, which cancels any constant
 offset, and its own shift β plays the bias's role (Ioffe & Szegedy, 2015,
-"Batch Normalization"; not yet in ``docs/sources.md``). The final layers,
+"Batch Normalization"; ``Ioffe2015``). The final layers,
 which no BatchNorm follows, keep theirs.
 
 **Seeded initialisation.** Every model takes a CPU :class:`torch.Generator`

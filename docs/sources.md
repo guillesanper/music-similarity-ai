@@ -197,8 +197,16 @@ none is reused here. Full argument in
 ---
 
 ### `Li2023` — MERT `[to read]`
+<https://openreview.net/forum?id=w3YZ9MSlBu> ·
 <https://arxiv.org/abs/2306.00107> ·
 <https://huggingface.co/m-a-p/MERT-v1-95M>
+
+Yizhi Li, Ruibin Yuan, Ge Zhang, Yinghao Ma and 16 others, "MERT: Acoustic
+Music Understanding Model with Large-Scale Self-supervised Training",
+International Conference on Learning Representations (ICLR) 2024, poster
+(venue on OpenReview; the arXiv preprint is from 2023 and its comment reads
+"accepted by ICLR 2024"). The key keeps the preprint's year, under which the
+report already cites it.
 
 *What it gives.* A self-supervised music representation model, and the strongest
 published probing figures among the models considered here. MERT-v1-95M is a
@@ -211,7 +219,11 @@ output plus the 12 transformer layers).
 cached per item, and the titular layer is the one with the highest Recall@10
 on FMA validation (`select_titular_layer`), never test. Experiment `e04` reuses
 that layer on MagnaTagATune without choosing it again (report sections 5.4 and
-6.6).
+6.6). The same layer is the frozen input of the `siamese_emb` and
+`human_siamese` heads (`musicsim/extractors/vector_siamese.py`,
+`musicsim/extractors/human_siamese.py`, `configs/extractors/siamese_emb.yaml`,
+`configs/extractors/human_siamese.yaml`). Report chapter 2, section 4.8 and
+chapter 9.
 
 *Licence `[verified]` against the model card.* CC-BY-NC-4.0 — non-commercial
 research use, which this thesis is. The weights are downloaded from Hugging
@@ -228,15 +240,84 @@ anything beyond the architecture and licence facts above.
 ## Metric learning
 
 ### `Hadsell2006` — Dimensionality Reduction by Learning an Invariant Mapping `[to read]`
+<https://doi.org/10.1109/CVPR.2006.100>
 
-The contrastive loss used by the siamese extractor. Report section 4.6,
-`musicsim/training/losses.py`.
+Raia Hadsell, Sumit Chopra and Yann LeCun, IEEE Computer Society Conference on
+Computer Vision and Pattern Recognition (CVPR 2006), vol. 2, pp. 1735–1742.
+
+*What it gives.* The contrastive loss: positive pairs are pulled together,
+negative pairs are pushed apart only while closer than a margin.
+
+*Where it is used.* `musicsim/training/losses.py` (`contrastive_loss`), trained
+by `musicsim/extractors/metric_learning.py` (`siamese_mel`) and
+`musicsim/extractors/vector_siamese.py` (`siamese_emb`, `siamese_desc`), with
+`configs/extractors/siamese_mel.yaml`, `siamese_emb.yaml` and
+`siamese_desc.yaml`. Report chapter 2 and section 4.7.
+
+*To check when reading.* The code applies the loss to the cosine distance
+`d = 1 - cos(u, v)`; whether the paper states it on another distance, and so
+whether the cosine version is this project's adaptation, is still to be
+confirmed (report section 4.7 cites the paper right after that formula).
 
 ### `Schroff2015` — FaceNet `[to read]`
+<https://doi.org/10.1109/CVPR.2015.7298682> ·
 <https://arxiv.org/abs/1503.03832>
 
-The triplet loss and semi-hard negative mining used by the triplet extractor.
-Report section 4.6, `musicsim/training/losses.py`.
+Florian Schroff, Dmitry Kalenichenko and James Philbin, IEEE Conference on
+Computer Vision and Pattern Recognition (CVPR 2015), pp. 815–823.
+
+*What it gives.* The triplet loss with a margin, and semi-hard negative mining
+inside the batch.
+
+*Where it is used.* `musicsim/training/losses.py` (`triplet_semihard_loss`,
+FaceNet's loss on the cosine distance with the margin halved), trained by
+`musicsim/extractors/metric_learning.py` (`triplet_mel`,
+`configs/extractors/triplet_mel.yaml`); `musicsim/training/constraints.py`
+(`constraint_triplet_loss`, the same loss on MagnaTagATune's human constraints,
+with no mining) for `musicsim/extractors/human_siamese.py`
+(`configs/extractors/human_siamese.yaml`). Report chapter 2 and section 4.7.
+
+*Caveat.* When no negative is farther than the positive, the code takes the
+farthest negative, the convention of TensorFlow Addons' `triplet_semihard_loss`;
+`losses.py` says the paper leaves that case open.
+
+### `Hermans2017` — In Defense of the Triplet Loss for Person Re-Identification `[to read]`
+<https://arxiv.org/abs/1703.07737>
+
+Alexander Hermans, Lucas Beyer and Bastian Leibe, arXiv:1703.07737, 2017
+(preprint; the arXiv page gives no journal reference).
+
+*What it gives.* The P×K batch: *P* classes and *K* items of each, the layout
+of the paper's batch-hard triplet setting.
+
+*Where it is used.* `musicsim/training/data.py` (`PKSampler`), the batch layout
+of `musicsim/extractors/cnn.py`, `musicsim/extractors/metric_learning.py` and
+`musicsim/extractors/vector_siamese.py` (*P* and *K* in
+`configs/extractors/cnn.yaml`, `siamese_mel.yaml`, `triplet_mel.yaml`,
+`siamese_emb.yaml` and `siamese_desc.yaml`). Only the layout is taken: the
+triplet extractor mines semi-hard negatives (`Schroff2015`), not batch-hard
+ones. Report section 4.7 describes the batches ("8 genres by 8 tracks") but
+does not cite the paper.
+
+---
+
+## Network training
+
+### `Ioffe2015` — Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift `[to read]`
+<https://proceedings.mlr.press/v37/ioffe15.html>
+
+Sergey Ioffe and Christian Szegedy, Proceedings of the 32nd International
+Conference on Machine Learning (ICML 2015), PMLR 37, pp. 448–456.
+
+*What it gives.* Batch normalisation: each unit is standardised with the batch
+mean and variance, then scaled and shifted by a learned γ and β.
+
+*Where it is used.* `musicsim/training/models.py`: every hidden layer of
+`MlpHead` (`BatchNorm1d`) and every block of `CnnBackbone` (`BatchNorm2d`), so
+the `Linear` or `Conv2d` before it carries no bias. The networks are built by
+`musicsim/extractors/cnn.py`, `musicsim/extractors/metric_learning.py`,
+`musicsim/extractors/vector_siamese.py` and
+`musicsim/extractors/human_siamese.py`. Not cited in the report.
 
 ---
 
