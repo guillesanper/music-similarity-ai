@@ -497,58 +497,116 @@ to `[verified]`.
 <https://www.jmlr.org/papers/v11/radovanovic10a.html>
 
 Miloš Radovanović, Alexandros Nanopoulos and Mirjana Ivanović. *Journal of
-Machine Learning Research* 11, 2010, pp. 2487–2531 (venue, volume, pages and
-authors checked against the JMLR page; the paper itself is not yet read).
+Machine Learning Research* 11(86), 2010, pp. 2487–2531 (authors, volume, issue
+and pages checked against the JMLR page; the paper itself is not yet read).
 
 *What it gives.* The definition of hubness: the k-occurrence `N_k` of a point
 becomes right-skewed in high dimension, so a few *hubs* appear in many
 neighbour lists and many *antihubs* in none. Its skewness is the standard
 summary.
 
-*Where it is used.* `musicsim/evaluation/hubness.py` and the hubness metrics of
-experiment `e03`.
+*Where it is used.* `musicsim/evaluation/hubness.py` (`k_occurrence`,
+`hubness_summary`), called by `musicsim/evaluation/graph_evaluator.py` for the
+`structure.csv` and `hubness.csv` of experiment `e03`, and by
+`musicsim/graphs/compare.py` (rank agreement of the k-occurrences of two
+graphs). Report section 5.7 describes the metric and leaves the citation as a
+`\todo` until the paper is read; section 2.5 is still a `\todo`.
 
-*Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
-to `[verified]`.
+*Open item.* In `report/bibliography.bib` since the entry was completed, so
+that the two files stay in step; it is not cited, and so not printed, until it
+is promoted to `[verified]`.
 
 ### `Schnitzer2012` — Local and Global Scaling Reduce Hubs in Space `[to read]`
-URL: pending (not yet located).
+<https://www.jmlr.org/papers/v13/schnitzer12a.html>
 
 Dominik Schnitzer, Arthur Flexer, Markus Schedl and Gerhard Widmer. *Journal of
-Machine Learning Research* 13, 2012. Title, authors and venue are cited from
-memory and **not yet checked against the primary source**; volume, pages and URL
-are pending. The paper itself is not yet read.
+Machine Learning Research* 13(92), 2012, pp. 2871–2902 (authors, volume, issue
+and pages checked against the JMLR page; the paper itself is not yet read).
 
 *What it gives.* Mutual proximity, the rescaling of a distance by how each of
 the two items ranks the other among its distances to the whole gallery, proposed
 to reduce hubness. It is the method behind the `mutual_proximity` graph variant.
 
-*Where it is used.* `musicsim/graphs/variants.py` and experiment `e06`, where
-the variant is compared with plain kNN graphs.
+*Where it is used.* `musicsim/graphs/variants.py` (builder
+`mutual_proximity`, empirical version, cubic in the number of items) and
+`musicsim/evaluation/variants.py`, which runs it as the `mutual_proximity10`
+graph of experiment `e06` (`configs/experiments/e06_graph_variants.yaml`)
+against plain kNN graphs. Report section 4.9.4 gives the formula and leaves the
+citation as a `\todo` until the paper is read.
 
-*Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
-to `[verified]`. What the repository's implementation does with the method (its
-distribution model, if any, and its cubic cost) has to be checked against the
-paper before the report describes it as Schnitzer et al.'s method.
+*Open item.* In `report/bibliography.bib` since the entry was completed, so
+that the two files stay in step; it is not cited, and so not printed, until it
+is promoted to `[verified]`. What the repository's implementation does with the
+method (the empirical count instead of a distribution model, and its cubic
+cost) has to be checked against the paper before the report describes it as
+Schnitzer et al.'s method.
 
 ### `Blondel2008` — Fast unfolding of communities in large networks `[to read]`
-URL: pending (not yet located).
+<https://doi.org/10.1088/1742-5468/2008/10/P10008>
 
 Vincent D. Blondel, Jean-Loup Guillaume, Renaud Lambiotte and Etienne
-Lefebvre. *Journal of Statistical Mechanics: Theory and Experiment*, 2008. Title,
-authors and venue are cited from memory and **not yet checked against the
-primary source**; volume, article number and DOI are pending. The paper itself is
-not yet read.
+Lefebvre. *Journal of Statistical Mechanics: Theory and Experiment* 2008(10),
+article P10008 (authors, volume, issue, article number and DOI checked against
+the Crossref record; the paper itself is not yet read).
 
 *What it gives.* The Louvain method: greedy, multi-level optimisation of
 modularity, used here to partition the (undirected, binary) kNN graph into
 communities that are then compared with the genre labels.
 
-*Where it is used.* `musicsim/evaluation/communities.py` and the NMI and
-modularity metrics of experiment `e03`.
+*Where it is used.* `musicsim/evaluation/communities.py`, which calls the
+networkx implementation (`louvain_communities`) with several seeds, and
+`musicsim/evaluation/graph_evaluator.py`, for the NMI, modularity and
+partition-stability metrics of experiment `e03` and its subsampling replicates.
+Report section 5.7 describes the procedure and leaves the citation as a
+`\todo` until the paper is read.
 
-*Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
-to `[verified]`.
+*Open item.* In `report/bibliography.bib` since the entry was completed, so
+that the two files stay in step; it is not cited, and so not printed, until it
+is promoted to `[verified]`.
+
+---
+
+## Statistics
+
+### `Holm1979` — A Simple Sequentially Rejective Multiple Test Procedure `[to read]`
+<https://www.jstor.org/stable/4615733>
+
+Sture Holm. *Scandinavian Journal of Statistics* 6(2), 1979, pp. 65–70. Author,
+year, volume and pages checked against the OpenAlex record; the issue number and
+the JSTOR identifier come from a secondary citation (the JSTOR page itself
+refused the automated check). The paper has no DOI. Not yet read.
+
+*What it gives.* The step-down correction: sort the `m` p-values, compare the
+`i`-th smallest with `alpha / (m - i + 1)` and stop at the first one that is
+not rejected. It controls the family-wise error rate at `alpha` and is never
+less powerful than a flat Bonferroni correction.
+
+*Where it is used.* `musicsim/evaluation/bootstrap.py` (`holm_correction`,
+which also returns the adjusted p-values), called by
+`musicsim/evaluation/deltas.py`, `musicsim/evaluation/retrieval.py` (the
+`retrieval_deltas.csv` of `e12_genre_vs_human_fma`, written when an
+experiment declares `comparisons`) and `musicsim/evaluation/triplets.py` (the
+`triplets_deltas.csv` of `e04` and `e12_genre_vs_human_mtt`). Report
+sections 5.1, 5.4, 5.5 and 6.1 name "Holm's correction"; section 5.4, where it
+is defined, marks the citation as a `\todo` until the paper is read.
+
+### `Hubert1985` — Comparing Partitions `[to read]`
+<https://doi.org/10.1007/BF01908075>
+
+Lawrence Hubert and Phipps Arabie. *Journal of Classification* 2(1), 1985,
+pp. 193–218 (authors, volume, issue, pages and DOI checked against the Crossref
+record; the paper itself is not yet read).
+
+*What it gives.* The adjusted Rand index (ARI): the Rand index corrected for
+chance, so that two independent random partitions score 0 in expectation and
+identical partitions score 1.
+
+*Where it is used.* Through scikit-learn's `adjusted_rand_score`:
+`musicsim/evaluation/communities.py` (stability of the Louvain partitions,
+mean ARI over pairs of seeds) and `musicsim/graphs/compare.py`
+(`partition_ari`, agreement between the partitions of two graphs), both in
+experiment `e03`. Report sections 4.9.3 and 5.7 use the index; section 4.9.3
+marks the citation as a `\todo` until the paper is read.
 
 ---
 

@@ -267,9 +267,9 @@ Two graphs over the same nodes, in the same order, are compared with four
 statistics (\texttt{musicsim/graphs/compare.py}): the mean over nodes of the
 Jaccard index of the two neighbour sets (the headline); the Jaccard index of the
 two directed edge sets; the Spearman correlation of the two k-occurrences, that
-is, whether the same nodes are hubs; and the adjusted Rand index between two
-Louvain partitions. Comparing graphs with different identifiers is an error and
-not something the code tries to align.
+is, whether the same nodes are hubs; and the adjusted Rand index
+\todo{cite: Hubert1985} between two Louvain partitions. Comparing graphs with
+different identifiers is an error and not something the code tries to align.
 
 A graph is exported with its node attributes (identifier, genre, artist, split,
 k-occurrence and community) as \texttt{nodes.csv} and \texttt{edges.csv}, and as
@@ -309,8 +309,7 @@ ties at the threshold every tied pair is kept, so the edge count may exceed
 $N k$.
 
 \paragraph{Mutual proximity.} In the empirical version of Schnitzer et
-al.~\todo{cite once the paper has been read and the entry moved to the
-bibliography}, the similarity of a pair is replaced by
+al.~\todo{cite: Schnitzer2012}, the similarity of a pair is replaced by
 \[
   \mathrm{MP}(i,j) \;=\; \frac{1}{N-2}\,\Bigl|\bigl\{\,l\neq i,j \;:\;
   s(i,l) < s(i,j)\ \text{and}\ s(j,l) < s(j,i)\,\bigr\}\Bigr|,
