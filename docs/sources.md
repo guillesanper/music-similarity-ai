@@ -153,6 +153,54 @@ for musical similarity, and every substitute distorts it.
 
 ---
 
+### `Jarvelin2002` — Cumulated Gain-Based Evaluation of IR Techniques `[to read]`
+<https://doi.org/10.1145/582415.582418>
+
+Kalervo Järvelin and Jaana Kekäläinen. *ACM Transactions on Information
+Systems* 20(4), 2002, pp. 422–446 (authors, volume, issue, pages and DOI checked
+against the Crossref record; the paper itself is not yet read).
+
+*What it gives.* Discounted cumulated gain (DCG) and its normalised form (nDCG):
+the gain of each retrieved item is discounted by its rank, and the sum is divided
+by that of the ideal ranking, so that 1 means every relevant item is at the top.
+
+*Where it is used.* `musicsim/evaluation/retrieval.py` (`metrics_from_order`):
+nDCG@k with binary relevance (same `genre_top`), discount `1 / log2(rank + 1)`
+and an ideal DCG with `min(k, n_relevant)` relevant items at the top. Reported by
+every experiment that runs the retrieval evaluator: `e01_mfcc_baseline`,
+`e01_mert_baseline`, `e02_pca_ablation`, `e08_model_comparison` and
+`e12_genre_vs_human_fma`. Report section 5.2 lists nDCG@10 among the headline
+metrics; its formulas are still a `\todo` there. To check when reading: whether
+the paper's discount is the `1 / log2(rank + 1)` of the code or another form, in
+which case the report should present the code's as a variant. Section 5.2 also
+announces a graded nDCG; the code has only binary relevance today (graded
+relevance functions are future work in `musicsim/relevance/base.py`).
+
+---
+
+### `Manning2008` — Introduction to Information Retrieval `[to read]`
+<https://doi.org/10.1017/CBO9780511809071>
+
+Christopher D. Manning, Prabhakar Raghavan and Hinrich Schütze. Cambridge
+University Press, 2008, ISBN 978-0-521-86571-5 (authors, publisher, year, ISBN
+and DOI checked against the Crossref record; the book is not yet read). The
+chapter and section that define MAP are to be noted when reading: the authors'
+online edition did not answer the automated check.
+
+*What it gives.* A textbook definition of the average precision of one ranked
+list (the mean, over the relevant items, of the precision at the rank of each)
+and of mean average precision (MAP), its mean over queries.
+
+*Where it is used.* `musicsim/evaluation/retrieval.py` (`metrics_from_order`):
+MAP over the whole gallery ranking, not truncated at `k`; the module docstring
+explains why pushing the exclusion group to the bottom of the ranking gives the
+exact full-ranking AP. Same experiments as `Jarvelin2002`. Report section 5.2
+lists MAP among the headline metrics, with its formula still a `\todo`. A
+textbook stands here for a standard metric; if the report prefers a primary
+source, it can be swapped at the writing stage.
+
+---
+
 ## Representations and benchmarks
 
 ### `Castellon2021` — Codified Audio Language Modeling (JukeMIR) `[verified]`
@@ -568,6 +616,65 @@ is promoted to `[verified]`.
 
 ## Statistics
 
+### `Efron1993` — An Introduction to the Bootstrap `[to read]`
+<https://doi.org/10.1201/9780429246593>
+
+Bradley Efron and R. J. Tibshirani. Chapman & Hall, 1993, Monographs on
+Statistics and Applied Probability 57. Title, publisher, year and series checked
+against the Open Library record of ISBN 0-412-04231-2; authors and DOI against
+the Crossref record, which belongs to the Chapman and Hall/CRC digital edition
+and dates it 1994. Not yet read.
+
+*What it gives.* The nonparametric bootstrap (resampling the observed units with
+replacement to approximate the sampling distribution of a statistic) and the
+percentile interval, which takes the `alpha/2` and `1 - alpha/2` quantiles of the
+resampled statistic as the confidence interval.
+
+*Where it is used.* `musicsim/evaluation/bootstrap.py`: `bootstrap_means`
+(resampled macro-averages), `bootstrap_ci` and `percentile_interval` (the
+percentile interval), and the paired versions `paired_bootstrap_ci` and
+`paired_bootstrap_test` (the same resampled units for both representations, the
+interval on the difference). Called by `musicsim/evaluation/retrieval.py` (the
+per-query intervals of `e01_mfcc_baseline`, `e01_mert_baseline`,
+`e02_pca_ablation`, `e08_model_comparison` and `e12_genre_vs_human_fma`),
+`musicsim/evaluation/triplets.py` (`e04`, `e12_genre_vs_human_mtt`),
+`musicsim/evaluation/deltas.py`, `musicsim/evaluation/variants.py` (`e06`) and
+`musicsim/evaluation/robustness_evaluator.py` (`e07`). Report section 5.3
+(still a `\todo`) and section 5.4. Two things in the code are not attributed to
+the book: the two-sided p-value of `bootstrap_pvalue` (percentile inversion with
+one added to each tail; to check when reading whether the book gives this test)
+and the `percentile_interval` over the artist subsamples of
+`musicsim/evaluation/graph_evaluator.py` (`e03`), which section 5.7 describes as
+a subsample without replacement, not a bootstrap.
+
+### `Field2007` — Bootstrapping Clustered Data `[to read]`
+<https://doi.org/10.1111/j.1467-9868.2007.00593.x>
+
+C. A. Field and A. H. Welsh. *Journal of the Royal Statistical Society: Series B
+(Statistical Methodology)* 69(3), 2007, pp. 369–390 (authors, volume, issue,
+pages and DOI checked against the Crossref record; the paper itself is not yet
+read).
+
+*What it gives.* According to its summary (Crossref), a comparison of bootstrap
+schemes for clustered data in one-way arrays: whether a scheme estimates the
+variance consistently depends on how the clustered data are modelled, and the
+cluster bootstrap (resampling whole clusters) is consistent under both the
+transformation and the random-effect models it considers.
+
+*Where it is used.* `musicsim/evaluation/bootstrap.py` (`bootstrap_means` with
+`groups`: whole clusters are resampled with replacement, with every row they
+contain). The clusters are artists in `musicsim/evaluation/retrieval.py` (the
+artist-clustered interval reported beside the per-query one),
+`musicsim/evaluation/deltas.py` (the paired differences of
+`e12_genre_vs_human_fma` and `e07`), `musicsim/evaluation/variants.py` (`e06`)
+and `musicsim/evaluation/robustness_evaluator.py` (`e07`); they are triplets in
+`musicsim/evaluation/triplets.py` (`e04`, `e12_genre_vs_human_mtt`). Report
+section 5.3 (still a `\todo`) motivates the clustered variant, and section 5.4
+applies it to the triplets. To check when reading: that the statistic the code
+resamples (a mean over rows, with clusters of unequal size) is covered by the
+paper's results, which the summary states for functions of the sample mean and
+of the between and within sums of squares.
+
 ### `Holm1979` — A Simple Sequentially Rejective Multiple Test Procedure `[to read]`
 <https://www.jstor.org/stable/4615733>
 
@@ -607,6 +714,30 @@ mean ARI over pairs of seeds) and `musicsim/graphs/compare.py`
 (`partition_ari`, agreement between the partitions of two graphs), both in
 experiment `e03`. Report sections 4.9.3 and 5.7 use the index; section 4.9.3
 marks the citation as a `\todo` until the paper is read.
+
+### `Vinh2010` — Information Theoretic Measures for Clusterings Comparison: Variants, Properties, Normalization and Correction for Chance `[to read]`
+<https://jmlr.org/papers/v11/vinh10a.html>
+
+Nguyen Xuan Vinh, Julien Epps and James Bailey. *Journal of Machine Learning
+Research* 11(95), 2010, pp. 2837–2854 (authors, volume, number and pages checked
+against the JMLR page's metadata; the paper itself is not yet read).
+
+*What it gives.* The variants of normalised mutual information (NMI) between two
+clusterings, set side by side with their properties, and their versions
+adjusted for chance.
+
+*Where it is used.* Through scikit-learn's `normalized_mutual_info_score`:
+`musicsim/evaluation/communities.py` (`partition_nmi`, NMI between each Louvain
+partition and the genre labels, averaged over seeds), reported as
+`nmi_louvain_genre` by `musicsim/evaluation/graph_evaluator.py` in experiment
+`e03`. Report section 5.7 makes it a headline structure metric and states the
+arithmetic-mean normalisation. Normalisation: the code passes no
+`average_method`, so scikit-learn 1.9.0 (the pinned version) uses its default,
+`'arithmetic'`, that is `I(U, V) / ((H(U) + H(V)) / 2)`. It matches the variant
+the paper's Table 2 calls `NMI_sum`, `2 I(U, V) / (H(U) + H(V))`; the same paper
+(p. 2841) notes that Strehl and Ghosh (2002), often cited for NMI, used the
+geometric-mean variant `NMI_sqrt`, so that paper would not match the code.
+Checked by looking up the table, not by reading the paper.
 
 ---
 
