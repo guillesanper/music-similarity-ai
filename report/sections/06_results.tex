@@ -358,7 +358,11 @@ of 20 December 2026 (commit \texttt{7f30750}, folders
 \texttt{20261220-122549\_eca4698e} for \texttt{fma\_all}). The tables of this
 subsection are typed by hand from \texttt{structure.csv},
 \texttt{structure\_deltas.csv} and \texttt{graph\_pairs.csv}: there is no export
-stage yet that generates them.}
+stage yet that generates them. The rows of \texttt{mert} and
+\texttt{siamese\_emb} come from the e03 run of 21 December 2026 (folder
+\texttt{20261221-173706\_11aa44c6}), made on commit \texttt{9607a87} with the
+two representations added to the configuration and not yet committed; the
+earlier rows are identical in that run.}
 
 On \texttt{fma\_test} (795 nodes after collapsing 5 near-duplicates, $k=10$)
 the MFCC graph is clearly more structured than the random control, on the three
@@ -377,7 +381,8 @@ and is a description of the graph, not a classifier score
 \caption{Headline structure metrics on \texttt{fma\_test}, $k=10$, 795 nodes.
 Interval: 2.5th--97.5th percentile over 200 paired subsamples of 80\,\% of the
 artists, graph rebuilt in each; a sensitivity interval, not a confidence
-interval. Proxy-based family. Provisional.}
+interval. Proxy-based family; for \texttt{siamese\_emb}, trained on genre labels,
+homophily and NMI are circular. Provisional.}
 \label{tab:structure-test}
 \begin{tabular}{lccc}
 \hline
@@ -385,6 +390,10 @@ interval. Proxy-based family. Provisional.}
 \hline
 \texttt{mfcc}      & 2.37 [1.96, 2.62] & 0.35 [0.33, 0.39] & 0.19 [0.15, 0.22] \\
 \texttt{random\_s0} & 0.18 [0.05, 0.33] & 0.12 [0.12, 0.15] & 0.03 [0.02, 0.04] \\
+\texttt{mert}      & 1.38 [0.92, 1.53] & 0.58 [0.54, 0.61] & 0.37 [0.33, 0.43] \\
+\texttt{siamese\_emb\_s0} & 0.98 [0.77, 1.10] & 0.57 [0.52, 0.62] & 0.42 [0.36, 0.46] \\
+\texttt{siamese\_emb\_s1} & 0.97 [0.80, 0.99] & 0.58 [0.54, 0.63] & 0.40 [0.36, 0.46] \\
+\texttt{siamese\_emb\_s2} & 0.96 [0.61, 1.08] & 0.57 [0.53, 0.61] & 0.39 [0.35, 0.44] \\
 \hline
 \end{tabular}
 \end{table}
@@ -423,8 +432,7 @@ between the MFCC graph and its PCA reduction is 0.94 at 64 dimensions, 0.80 at 4
 three random draws, and 0.005 to 0.008 among the random draws themselves. The latter is
 the floor of a graph without structure; whether the differences between
 \emph{trained} representations exceed the noise between seeds of the same model
-is a question for the criterion of Section~\ref{sec:pq-criterion} and cannot be
-answered with the representations available so far.
+is a question for the criterion of Section~\ref{sec:pq-criterion}.
 
 Table~\ref{tab:structure-pca} gives the change of the three headline metrics
 with the PCA reduction, paired by artist with the untouched embedding. The
@@ -436,19 +444,24 @@ cases. At 64 components no interval excludes zero.
 \begin{table}[t]
 \centering
 \caption{Change of the headline structure metrics of the PCA reductions of
-\texttt{mfcc} against the untouched embedding, \texttt{fma\_test}, $k=10$.
+\texttt{mfcc} (by number of components) and of the learned representations
+against the untouched \texttt{mfcc} embedding, \texttt{fma\_test}, $k=10$.
 Interval: 2.5th--97.5th percentile of the difference over 200 paired subsamples
 of 80\,\% of the artists; a sensitivity interval, not a confidence interval.
-Proxy-based family.}
+Proxy-based family; homophily and NMI of \texttt{siamese\_emb} are circular.}
 \label{tab:structure-pca}
 \begin{tabular}{lccc}
 \hline
-Components & $\Delta$ skewness of $N_{10}$ & $\Delta$ homophily & $\Delta$ NMI \\
+Representation & $\Delta$ skewness of $N_{10}$ & $\Delta$ homophily & $\Delta$ NMI \\
 \hline
 16 & $-0.99$ [$-1.27$, $-0.57$] & $-0.034$ [$-0.042$, $-0.018$] & $-0.013$ [$-0.022$, $0.009$] \\
 32 & $-0.32$ [$-0.58$, $-0.21$] & $-0.019$ [$-0.022$, $-0.009$] & $-0.012$ [$-0.022$, $0.012$] \\
 48 & $-0.18$ [$-0.34$, $-0.07$] & $-0.010$ [$-0.010$, $0.001$] & $-0.010$ [$-0.018$, $0.016$] \\
 64 & $-0.03$ [$-0.10$, $0.01$] & $-0.002$ [$-0.002$, $0.002$] & $-0.006$ [$-0.015$, $0.014$] \\
+\texttt{mert} & $-0.99$ [$-1.54$, $-0.64$] & $0.233$ [$0.190$, $0.246$] & $0.182$ [$0.143$, $0.242$] \\
+\texttt{siamese\_emb\_s0} & $-1.40$ [$-1.70$, $-1.01$] & $0.220$ [$0.187$, $0.245$] & $0.226$ [$0.187$, $0.274$] \\
+\texttt{siamese\_emb\_s1} & $-1.40$ [$-1.69$, $-1.05$] & $0.235$ [$0.203$, $0.258$] & $0.211$ [$0.183$, $0.267$] \\
+\texttt{siamese\_emb\_s2} & $-1.41$ [$-1.87$, $-1.00$] & $0.221$ [$0.190$, $0.243$] & $0.200$ [$0.179$, $0.257$] \\
 \hline
 \end{tabular}
 \end{table}
@@ -470,10 +483,6 @@ Components & $\Delta$ skewness of $N_{10}$ & $\Delta$ homophily & $\Delta$ NMI \
   \texttt{fma\_all} ($k=10$, 7978 nodes), communities ordered by size. Each row
   adds to one. Proxy-based family: the genre labels are the same ones against
   which the NMI is measured.}
-
-\todo{Rows of \texttt{mert} and of the three seeds of \texttt{siamese\_emb} in
-Tables~\ref{tab:structure-test} and~\ref{tab:structure-pca}, once the graphs of
-the learned representations have been built.}
 
 \section{Model comparison}
 \label{sec:results-comparison}

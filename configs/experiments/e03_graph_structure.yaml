@@ -1,8 +1,8 @@
 # E03 - Do different representations induce kNN graphs with different structure?
 # Hubness (k-occurrence skewness, antihubs), reciprocity, clustering, connectivity
-# and genre homophily of the MFCC graph, of its PCA reductions and of the random
-# control. Answers the structural half of the main question. Report: section
-# 06_results, "Graph structure".
+# and genre homophily of the MFCC graph, of its PCA reductions, of MERT and the
+# siamese head over it, and of the random control. Answers the structural half
+# of the main question. Report: section 06_results, "Graph structure".
 
 defaults:
   - ../base.yaml
@@ -40,6 +40,19 @@ representations:
   - label: random_s2
     extractor: random
     overrides: {seed: 2}
+  # Learned representations, declared as in e08_model_comparison: MERT (layer 6,
+  # the input of the siamese head) and three seeds of siamese_emb, which is
+  # trained on genre labels, so its genre metrics are circular.
+  - mert
+  - label: siamese_emb_s0
+    extractor: siamese_emb
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: siamese_emb_s1
+    extractor: siamese_emb
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: siamese_emb_s2
+    extractor: siamese_emb
+    overrides: {seed: 2, embedding.standardize: false}
 
 evaluation:
   retrieval:
