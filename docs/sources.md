@@ -163,8 +163,12 @@ MARBLE itself does not provide: on MagnaTagATune, ROC-AUC 85.8 and AP 30.2 for a
 120-dimensional MFCC descriptor (mean and standard deviation of MFCCs, Δ and ΔΔ),
 probed with a linear model and a 512-unit MLP.
 
-*Where it is used.* `musicsim/evaluation/probes.py`, experiment `e05`, and the
-acceptance criterion of the classical-classification milestone (stage S2).
+*Where it is used.* `musicsim/datasets/mtt.py`, whose MagnaTagATune split
+(directories `0`-`b` / `c` / `d`-`f`) follows this paper's protocol; report
+sections 1, 2 and 7. Planned: the probing classifiers
+(`musicsim/evaluation/probes.py` (planned), experiment `e05` (planned)) and the
+acceptance criterion of the classical-classification and probing milestone
+(stage S2, pending).
 
 *Caveat.* The descriptor here is 80-dimensional, not 120, and the
 hyper-parameter grids differ. The comparison is indicative, and the report says
@@ -179,7 +183,7 @@ so.
 *What it gives.* The two-level framing this project borrows, and the probing
 protocol with a frozen backbone and a 512-unit MLP head.
 
-*Where it is used.* Report section 2.2, experiment `e05`.
+*Where it is used.* Report sections 1 and 2.2; experiment `e05` (planned).
 
 *Three corrections the report must make, because they are commonly assumed
 otherwise.* MARBLE contains **no similarity or retrieval task at all** (cover
@@ -245,8 +249,9 @@ spectral contrast, centroid, bandwidth, rolloff, zero-crossing rate, RMS
 energy and tempo, pooled as mean and standard deviation. This is the basis of
 the `acoustic` extractor.
 
-*Where it is used.* `musicsim/extractors/acoustic.py` (stage S2), report
-sections 2 (classical techniques) and 4 (methods).
+*Where it is used.* `musicsim/extractors/acoustic.py` (configured in
+`configs/extractors/acoustic.yaml`; an untrained reference in experiment `e08`),
+report sections 2 (classical techniques) and 4 (methods).
 
 ---
 
@@ -367,9 +372,10 @@ sections 4 and 6 (fuzzy modelling).
 relate the distance between representations to the distance between the
 graphs they induce (SQ3, the noise-floor and dose-response analysis).
 
-*Where it is used.* `musicsim/evaluation/representation.py`,
-`musicsim/evaluation/link.py` (stage S4), report sections 2 and 6
-(representation gap and graph gap).
+*Where it is used.* `musicsim/evaluation/representation.py` (`linear_cka`;
+no experiment calls it yet), report sections 2 and 6 (representation gap and
+graph gap). Planned: the noise-floor and dose-response analysis of experiment
+`e09` (planned), in `musicsim/evaluation/link.py` (planned, stage S4).
 
 ### `Roy2007` — The Effective Rank: A Measure of Effective Dimensionality `[to read]`
 
@@ -468,15 +474,36 @@ to `[verified]`.
 ## Tools
 
 Cited because V.11 requires third-party software to be credited and its licence
-respected. All four are permissively licensed (ISC, BSD-3-Clause, BSD-3-Clause
-and BSD-3-Clause respectively) and none of them is redistributed here.
+respected. The table covers every package pinned in `pyproject.toml`
+(`dependencies` and the `dl` extra; the `dev` tools are not part of the
+software). Licences were read from the metadata of the installed packages, at
+the pinned versions, on 2026-12-21. None of these packages is redistributed
+here: they are installed from PyPI by whoever runs the code.
 
-| Key | Tool | Used for |
-|---|---|---|
-| `McFee2015` | librosa | decoding, resampling, log-mel spectrograms, MFCCs |
-| `Pedregosa2011` | scikit-learn | scaling, PCA, probing classifiers, clustering metrics |
-| `Harris2020` | NumPy | every array operation, and the kNN search itself |
-| — | pandas, SciPy, matplotlib, NetworkX | indices, statistics, figures, graph metrics |
+| Key | Tool | Licence | Used for |
+|---|---|---|---|
+| `McFee2015` | librosa | ISC | decoding, resampling, log-mel spectrograms, MFCCs, acoustic descriptors |
+| `Pedregosa2011` | scikit-learn | BSD-3-Clause | scaling, PCA, clustering metrics (NMI, ARI); probing classifiers (planned) |
+| `Harris2020` | NumPy | BSD-3-Clause | every array operation, and the kNN search itself |
+| `Paszke2019` | PyTorch | BSD-3-Clause | MERT inference, and training of the siamese, triplet and CNN models |
+| `Wolf2020` | Hugging Face Transformers | Apache-2.0 | loading and running MERT (`musicsim/extractors/mert.py`) |
+| — | pandas, SciPy, NetworkX | BSD-3-Clause | indices, statistics, graph metrics |
+| — | matplotlib | Matplotlib licence (PSF-based) | figures |
+| — | soundfile | BSD-3-Clause | writing degraded audio in the robustness experiment |
+| — | joblib | BSD-3-Clause | parallel feature extraction and audio perturbation |
+| — | tqdm | MPL-2.0 AND MIT | progress bars |
+| — | PyYAML | MIT | experiment configuration files |
+| — | soxr | LGPL-2.1-or-later | resampling inside librosa (not imported directly) |
+| — | numba, llvmlite | BSD-2-Clause; BSD-2-Clause AND Apache-2.0 WITH LLVM-exception | JIT compilation inside librosa (not imported directly) |
+| — | torchaudio | BSD-2-Clause | pinned with PyTorch; not imported directly |
+| — | safetensors, huggingface-hub | Apache-2.0 | downloading and reading the MERT weights inside Transformers (not imported directly) |
+
+Two licences in the list are copyleft: soxr's LGPL-2.1-or-later and, for part
+of tqdm, the MPL-2.0 (file-level). Both attach conditions to distributing the
+library or modified copies of it; this repository only declares the packages as
+dependencies and neither ships nor modifies them, so those conditions are not
+triggered here. Anyone who redistributes a bundled environment (a container
+image, for instance) has to meet them for that copy.
 
 ---
 
