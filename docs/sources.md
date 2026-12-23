@@ -201,6 +201,38 @@ source, it can be swapped at the writing stage.
 
 ---
 
+### `Mauch2013` — The Audio Degradation Toolbox and its Application to Robustness Evaluation `[to read]`
+<https://doi.org/10.5281/zenodo.1415862>
+
+Matthias Mauch and Sebastian Ewert, Proceedings of the 14th International
+Society for Music Information Retrieval Conference (ISMIR), Curitiba, Brazil,
+pp. 83–88, 2013. Authors, title, venue and year checked against the Zenodo
+record of the ISMIR proceedings; the pages come from OpenAlex and match the
+six pages of the PDF, which prints no page numbers. Not yet read.
+
+*What it gives.* The idea of evaluating how robust an audio method is by
+degrading its input in a controlled way: a Matlab toolbox of 14 degradation
+units, which can be chained into "real-world" degradations, and experiments on
+four music informatics tasks. A spot check of the PDF (not a reading) shows
+that *Add Noise* adds noise at a specified signal-to-noise ratio and that
+*Speed-up* resamples the audio, which changes pitch and tempo together.
+
+*Where it is used.* Experiment `e07` (`configs/experiments/e07_robustness.yaml`):
+`musicsim/perturbations.py` degrades the decoded waveform,
+`musicsim/evaluation/robustness.py` and
+`musicsim/evaluation/robustness_evaluator.py` measure how much the neighbourhood
+of a clip changes. Report sections 5.7 (the robustness paragraph of
+`05_evaluation_protocol.tex`) and 6.7 (the robustness subsection of
+`06_results.tex`), and chapter 9; none cites it yet. Only the approach is
+taken: the toolbox is not used, the conditions are this project's (noise at 30,
+20 and 10 dB SNR, gain of ±6 dB, pitch shift and time stretch done separately
+with `librosa.effects.pitch_shift` and `time_stretch`, and a central crop, each
+keeping the clip's length), and so is the measure (Jaccard@10 of the neighbour
+sets against the `identity` condition). Licence: the Zenodo record gives an
+"other, non-commercial" licence for the PDF; only cited, not redistributed.
+
+---
+
 ## Representations and benchmarks
 
 ### `Castellon2021` — Codified Audio Language Modeling (JukeMIR) `[verified]`
@@ -419,6 +451,34 @@ detectors», not recorded here) and scales the kept outputs by `1/(1-p)` during
 training, so nothing is rescaled at evaluation; check where the article puts
 that scaling.
 
+### `Choi2016` — Automatic Tagging Using Deep Convolutional Neural Networks `[to read]`
+<https://doi.org/10.5281/zenodo.1416254>
+
+Keunwoo Choi, György Fazekas and Mark Sandler, Proceedings of the 17th
+International Society for Music Information Retrieval Conference (ISMIR), New
+York, pp. 805–811, 2016. Checked against the Zenodo record of the ISMIR
+proceedings and the PDF of the ISMIR archive (first page 805, seven pages).
+Licence of the article: CC BY 4.0. Not yet read.
+
+*What it gives.* A precedent for the layer pattern of the CNN on log-mel
+spectrograms: fully convolutional networks of 2D convolutional and subsampling
+layers only, evaluated for music tagging on MagnaTagATune and the Million Song
+Dataset, with the mel-spectrogram as an effective input. A spot check of its
+architecture paragraph (not a reading) shows homogeneous 3x3 kernels, batch
+normalisation after every convolution and before the ReLU, and max-pooling
+between layers.
+
+*Where it is used.* `musicsim/training/models.py` (`CnnBackbone`), trained by
+`musicsim/extractors/cnn.py` (`cnn`) and
+`musicsim/extractors/metric_learning.py` (`siamese_mel`, `triplet_mel`);
+`configs/extractors/cnn.yaml`, `siamese_mel.yaml` and `triplet_mel.yaml`.
+Report section 4.8 (`04_methods.tex`, where the CNN is still a `\todo`). Only
+the general pattern is taken: the widths (32, 64, 128, 256, 256), the five
+blocks, the global average over the frequency-time grid and the
+`Linear(256 -> 128)` are this project's choice, as the docstring of
+`models.py` says; the article's own layer counts, widths and pooling sizes are
+to be compared when reading.
+
 ---
 
 ## Classical techniques and similarity measures
@@ -613,46 +673,82 @@ sections 4 and 6 (fuzzy modelling).
 ## Representation comparison
 
 ### `Kornblith2019` — Similarity of Neural Network Representations Revisited `[to read]`
+<https://proceedings.mlr.press/v97/kornblith19a.html>
 
-*What it gives.* Linear CKA (and, as a check, CKA with an RBF kernel), used to
+Simon Kornblith, Mohammad Norouzi, Honglak Lee and Geoffrey Hinton, Proceedings
+of the 36th International Conference on Machine Learning (ICML), PMLR 97,
+pp. 3519–3529, 2019. Checked against the citation metadata of the PMLR page.
+Not yet read.
+
+*What it gives.* Centred kernel alignment (CKA) as a measure of similarity
+between two representations of the same items; its linear form is used here to
 relate the distance between representations to the distance between the
-graphs they induce (SQ3, the noise-floor and dose-response analysis).
+graphs they induce (SQ3, the noise-floor and dose-response analysis). The
+article also defines CKA with an RBF kernel; the repository does not implement
+it (no `rbf` anywhere in `musicsim/`), so nothing here relies on it.
 
-*Where it is used.* `musicsim/evaluation/representation.py` (`linear_cka`;
-no experiment calls it yet), report sections 2 and 6 (representation gap and
-graph gap). Planned: the noise-floor and dose-response analysis of experiment
-`e09` (planned), in `musicsim/evaluation/link.py` (planned, stage S4).
+*Where it is used.* `musicsim/evaluation/representation.py` (`linear_cka`, in
+the feature-space form `||Y^T X||_F^2 / (||X^T X||_F ||Y^T Y||_F)` with centred
+columns; no experiment calls it yet), report sections 2 (a `\todo{cite}` in
+`02_related_work.tex`) and 6 (representation gap and graph gap). Planned: the
+noise-floor and dose-response analysis of experiment `e09` (planned), in
+`musicsim/evaluation/link.py` (planned, stage S4). To check when reading: that
+the feature-space form is the article's linear CKA.
+
+*Open item.* In `report/bibliography.bib` since the entry was completed, so
+that the two files stay in step; it is not cited, and so not printed, until it
+is promoted to `[verified]`.
 
 ### `Roy2007` — The Effective Rank: A Measure of Effective Dimensionality `[to read]`
+<https://doi.org/10.5281/zenodo.40328>
 
-Olivier Roy and Martin Vetterli. 15th European Signal Processing Conference
-(EUSIPCO), 2007 (cited from memory of the standard reference; venue and pages
-need a primary-source check).
+Olivier Roy and Martin Vetterli, 15th European Signal Processing Conference
+(EUSIPCO), Poznań, Poland, pp. 606–610, 2007. Authors, title, venue and year
+checked against the Zenodo record of the EUSIPCO proceedings (licence of the
+article: CC BY 4.0); the pages come from OpenAlex. Not yet read.
 
 *What it gives.* The effective rank of a matrix: the exponential of the Shannon
 entropy of its singular values normalised to sum to one. It is `d` for the
 `d x d` identity and `1` for a rank-one matrix.
 
-*Where it is used.* `musicsim/evaluation/representation.py`, as one of the two
-collapse checks on the learned embeddings (report section 4.6).
+*Where it is used.* `musicsim/evaluation/representation.py` (`effective_rank`,
+on the matrix as given, not centred: the module docstring calls it the original
+definition and explains the choice), called by `collapse_diagnostics` in
+`musicsim/extractors/vector_siamese.py` as one of the two collapse checks on
+the validation embedding (a warning at an effective rank of 10 or less). That check
+runs for `siamese_emb` and `siamese_desc` and, through
+`musicsim/extractors/cnn.py`, for `cnn`, `siamese_mel` and `triplet_mel`; not
+for `human_siamese`. The report does not describe the collapse checks yet. To
+check when reading: that the article's definition is on the uncentred matrix.
 
-*Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
-to `[verified]`.
+*Open item.* In `report/bibliography.bib` since the entry was completed, so
+that the two files stay in step; it is not cited, and so not printed, until it
+is promoted to `[verified]`.
 
-### `Ethayarajh2019` — How Contextual are Contextualized Word Representations? `[to read]`
+### `Ethayarajh2019` — How Contextual are Contextualized Word Representations? Comparing the Geometry of BERT, ELMo, and GPT-2 Embeddings `[to read]`
+<https://doi.org/10.18653/v1/D19-1006>
 
-Kawin Ethayarajh. EMNLP-IJCNLP 2019 (cited from memory of the standard
-reference; venue and pages need a primary-source check).
+Kawin Ethayarajh, Proceedings of the 2019 Conference on Empirical Methods in
+Natural Language Processing and the 9th International Joint Conference on
+Natural Language Processing (EMNLP-IJCNLP), Hong Kong, China, pp. 55–65,
+Association for Computational Linguistics, 2019. Checked against the BibTeX of
+the ACL Anthology and the Crossref record. Not yet read.
 
 *What it gives.* Anisotropy measured as the expected cosine similarity between
 the representations of two random items: near `1` when every vector points the
 same way.
 
-*Where it is used.* `musicsim/evaluation/representation.py` (`mean_cosine`), the
-other collapse check on the learned embeddings (report section 4.6).
+*Where it is used.* `musicsim/evaluation/representation.py` (`mean_cosine`,
+averaged over the ordered pairs of distinct items), the other collapse check in
+`collapse_diagnostics` (a warning at a mean cosine of 0.9 or more), with the
+same extractors as `Roy2007`. The article measures the anisotropy of
+contextual word representations; here it is applied to music embeddings, with
+no further claim taken from it. The report does not describe the collapse
+checks yet.
 
-*Open item.* Not yet in `report/bibliography.bib`; add it when it is promoted
-to `[verified]`.
+*Open item.* In `report/bibliography.bib` since the entry was completed, so
+that the two files stay in step; it is not cited, and so not printed, until it
+is promoted to `[verified]`.
 
 ---
 
