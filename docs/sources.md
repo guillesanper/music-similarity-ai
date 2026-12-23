@@ -114,23 +114,91 @@ it.
 ### `Lee2020` — Disentangled Multidimensional Metric Learning for Music Similarity `[verified]`
 <https://arxiv.org/abs/2008.03720>
 
-*What it gives.* Similarity is multidimensional, and a set of 879 high-agreement
-human triplets over the Million Song Dataset.
+Jongpil Lee, Nicholas J. Bryan, Justin Salamon, Zeyu Jin and Juhan Nam, IEEE
+International Conference on Acoustics, Speech and Signal Processing (ICASSP
+2020), pp. 6–10, DOI 10.1109/ICASSP40776.2020.9053442 (authors, pages and DOI
+checked against the Crossref record).
 
-*Where it is used.* Related work, and the future-work section. Not used as data:
-the MSD audio is not freely available.
+*What it gives.* Similarity is multidimensional, and a set of 879 high-agreement
+human triplets over the Million Song Dataset. That set is **dim-sim**, the
+dataset of user similarity ratings released with the paper
+(<https://jongpillee.github.io/multi-dim-music-sim/>): 4000 triplets sampled
+from the test split, each judged by 5 to 12 listeners, who chose which of two
+tracks sounded more similar to the anchor (39 440 annotations); a triplet is
+kept when at least 90 % of its annotators agree. A spot check of section 3.1 of
+the arXiv version confirms the name and these counts.
+
+*Where it is used.* Related work (report section 2.4) and the future-work
+section (8.2), where multidimensional similarity is a candidate. Not used as
+data: the MSD audio is not freely available. For the discussion of the ground
+truth, dim-sim is a public set of listener triplets to set beside the
+MagnaTagATune constraints (`Wolff2012`): a choice between two tracks against an
+anchor rather than an odd-one-out vote, and filtered by agreement rather than
+turned into weighted constraints.
 
 ---
 
 ### `Cleveland2020` — Content-Based Music Similarity with Triplet Networks `[to read]`
 <https://arxiv.org/abs/2008.04938>
 
-*What it gives.* Artist identity as a relevance signal on FMA, with retrieval
-AUC. Reported there: Euclidean distance over the 518 standardised dimensions of
-`features.csv` reaches 0.825.
+Joseph Cleveland, Derek Cheng, Michael Zhou, Thorsten Joachims and Douglas
+Turnbull, arXiv:2008.04938, 2020 (v1 of 11 August 2020, v2 of 7 December 2022).
+A preprint: the arXiv page gives no journal reference and OpenAlex lists no
+published version. The PDF is set in the ICML template, whose footer names
+ICML 2020; that is not taken as a publication record.
 
-*Where it is used.* Justifies the `same_artist` relevance function and the
-`artist_filter` variant. Read it in full before the report leans on the 0.825.
+*What it gives.* Artist identity as a relevance signal on FMA: triplet networks
+trained so that two songs by the same artist end up closer than a song by
+another artist, the third song drawn at random or by shared genre. Each of the
+2529 artists of the evaluation set gives one random query, the whole set
+(25 290 songs) is ranked by Euclidean distance, the other songs of the query's
+artist are the relevant ones, and the retrieval AUC is averaged. A spot check of
+the PDF (the experiments section and table 1, not a reading) confirms the
+reference figure: the Euclidean distance over the 518 dimensions of
+`features.csv`, z-scored, reaches 0.825 (0.800 on the raw vectors; 0.900 and
+0.883 for the triplet networks with random and genre triplets).
+
+*Where it is used.* Justifies the `artist_filter` variant of the retrieval
+evaluation, which drops every track by the query's artist
+(`musicsim/evaluation/retrieval.py`, `musicsim/evaluation/graph_retrieval.py`,
+`musicsim/evaluation/variants.py`; listed in `configs/base.yaml`), and the
+`same_artist` relevance function (planned: the only relevance function today is
+`label_match`, `musicsim/relevance/label_match.py`). Report section 2.4 cites
+it inside a `\todo`; section 5.2 describes `artist_filter` without citing it.
+Read it in full before the report leans on the 0.825.
+
+---
+
+### `Vohra2026` — Interpretable and Perceptually-Aligned Music Similarity with Pretrained Embeddings `[to read]`
+<https://arxiv.org/abs/2601.19109>
+
+Arhan Vohra and Taketo Akama, arXiv:2601.19109, 2026 (v1 of 27 January 2026).
+A preprint: the arXiv page gives no journal reference and OpenAlex lists no
+published version. Licence of the paper: CC BY-SA 4.0 (arXiv page); only
+cited. Not yet read: everything below comes from the abstract.
+
+*What it gives.* According to the abstract: pretrained text-audio embeddings
+(CLAP and MuQ-MuLan), with no fine-tuning, reach a perceptual alignment on
+similarity tasks comparable to that of metric learning trained for the task;
+and a method that goes beyond that baseline by aligning pretrained embeddings
+with source separation and a linear optimisation on ABX preference data from
+listening tests, which gives interpretable instrument-wise weights.
+
+*Where it is used.* Nowhere yet: not in the code and not cited in the report.
+Candidate for related work (report section 2.4) and for the discussion of
+experiment `e12` (`configs/experiments/e12_genre_vs_human_mtt.yaml` and
+`e12_genre_vs_human_fma.yaml`).
+
+*Warnings.* Close to `e12`, but only the abstract was checked. In common: frozen
+pretrained audio embeddings scored against human similarity judgements, and a
+linear map fitted on such judgements (as the linear variant of `human_siamese`
+over MERT's titular layer). Differences, as far as the abstract goes: other
+embeddings (CLAP and MuQ-MuLan, trained with text, where `e12` uses MERT); other
+judgements (ABX preferences from listening tests, where `e12` uses the 860
+odd-one-out constraints of MagnaTagATune, `Wolff2012`); source separation and
+per-instrument weights, which `e12` does not have; and the abstract reports no
+head trained on genre, which is what `e12` sets against the human-trained
+heads. A 2026 preprint, not peer reviewed as far as the arXiv page shows.
 
 ---
 
@@ -777,6 +845,30 @@ graphs). Report section 5.7 describes the metric and leaves the citation as a
 that the two files stay in step; it is not cited, and so not printed, until it
 is promoted to `[verified]`.
 
+### `Aucouturier2004` — Improving Timbre Similarity: How High's the Sky? `[to read]`
+<https://hal.science/hal-05865697>
+
+Jean-Julien Aucouturier and François Pachet. *Journal of Negative Results in
+Speech and Audio Sciences* 1(1), 2004 (authors, title, journal, volume, issue
+and year checked against the HAL record; no DOI and no pages found). No copy
+of the paper could be opened (HAL and CiteSeerX answered with an anti-bot
+page, and the Sony CSL address no longer serves the PDF), so nothing below
+goes beyond the abstract.
+
+*What it gives.* According to the abstract: extensive tests over the
+parameters and algorithmic variants of a timbre similarity measure, which
+improve on existing algorithms by about 15 % R-precision, show that many
+variants bring no substantial gain, and suggest a "glass ceiling" at about
+65 % R-precision for variations on the same design.
+
+*Where it is used.* Nowhere yet: not in the code and not cited in the report.
+Candidate for the hubness part of report section 2.5 (a `\todo`), beside
+`Radovanovic2010`.
+
+*Warnings.* It is in this section as an early report of hub songs in music
+similarity. The abstract does not mention hubs, so whether the paper discusses
+them has to be checked when reading, before the report says so.
+
 ### `Schnitzer2012` — Local and Global Scaling Reduce Hubs in Space `[to read]`
 <https://www.jmlr.org/papers/v13/schnitzer12a.html>
 
@@ -801,6 +893,38 @@ is promoted to `[verified]`. What the repository's implementation does with the
 method (the empirical count instead of a distribution model, and its cubic
 cost) has to be checked against the paper before the report describes it as
 Schnitzer et al.'s method.
+
+### `Flexer2018` — Mutual proximity graphs for improved reachability in music recommendation `[to read]`
+<https://doi.org/10.1080/09298215.2017.1354891>
+
+Arthur Flexer and Jeff Stevens. *Journal of New Music Research* 47(1), 2018,
+pp. 17–28, published online on 3 August 2017 (authors, volume, issue, pages
+and DOI checked against the Crossref record; the paper itself is not yet
+read).
+
+*What it gives.* According to the abstract: the effect of hubness on a music
+recommender built on a kNN graph, where hubs are recommended over and over and
+antihubs never, so much of the catalogue is hard to reach; and mutual proximity
+graphs as an alternative to kNN and mutual kNN graphs, with better connectivity
+and reachability and less hubness. It carries `Schnitzer2012` over to music
+similarity graphs.
+
+*Where it is used.* Not in the code directly: it is the closest precedent for
+experiment `e06` (`configs/experiments/e06_graph_variants.yaml`), which sets
+kNN graphs against mutual kNN, an epsilon graph and mutual proximity
+(`musicsim/graphs/variants.py`, `musicsim/evaluation/variants.py`). Not cited
+in the report; candidate for section 2.5 (a `\todo` that already names mutual
+kNN and mutual proximity as a remedy) and section 4.9.4.
+
+*Warnings.* Chosen among the music hubness papers of Flexer and colleagues
+because it compares the same graph builders as `e06`. Two others were located
+through OpenAlex and not added: "Combining Features Reduces Hubness in Audio
+Similarity" (Flexer, Schnitzer, Gasser and Pohle, ISMIR 2010) and "A MIREX
+Meta-Analysis of Hubness in Audio Music Similarity" (Flexer, Schnitzer and
+Schlüter, ISMIR 2012). The abstract of the second reports that different
+algorithms produce very different degrees of hubness, which is what `e03`
+measures across representations: it is the one to add if the report needs that
+point.
 
 ### `Blondel2008` — Fast unfolding of communities in large networks `[to read]`
 <https://doi.org/10.1088/1742-5468/2008/10/P10008>
