@@ -2,7 +2,7 @@
 
 **PxK batches.** :class:`PKSampler` builds every batch from *P* labels (genres)
 and *K* items of each, the layout of the batch-hard triplet setting of Hermans
-et al. (2017, "In Defense of the Triplet Loss"; not yet in ``docs/sources.md``).
+et al. (2017, "In Defense of the Triplet Loss"; ``Hermans2017``).
 A random batch of 64 FMA tracks over 8 genres holds a handful of positives per
 genre at best; a PxK batch guarantees ``P·K·(K-1)/2`` same-genre pairs, so both
 the contrastive and the triplet losses have something to learn from in every

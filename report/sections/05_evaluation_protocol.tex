@@ -115,9 +115,9 @@ arrangement is ours; it is exact because margins are whole numbers of votes.
 The $p$-value of a difference comes from the same resamples, by inverting the
 percentile interval at zero, with one added to each tail so that a finite
 number of resamples never certifies an exact zero; the smallest value it can
-take with $B$ resamples is $2/(B+1)$. Holm's correction is applied over the
-headline variant of every pair the experiment declares; the vote-weighted and
-margin variants are reported uncorrected. The correction is
+take with $B$ resamples is $2/(B+1)$. Holm's correction \todo{cite: Holm1979}
+is applied over the headline variant of every pair the experiment declares;
+the vote-weighted and margin variants are reported uncorrected. The correction is
 \emph{provisional} until the family holds every representation of the report,
 and the final tables use $10\,000$ resamples instead of $1000$: with $1000$,
 a family of more than 25 comparisons could not survive Holm whatever the data
@@ -302,9 +302,8 @@ population third standardised moment, defined as $0$ when $N_k$ is constant
 largest $N_k$. The threshold uses the mean in-degree and not $2k$ so that it
 stays meaningful when degrees vary; a threshold based on the standard deviation
 is avoided because it grows with the skew it is meant to detect, and would hide
-the hubs of the most biased representation. \todo{Cite Radovanovi\'c et al.\ (2010)
-for the definition of hubness once the paper has been read and the entry moved to
-the bibliography.}
+the hubs of the most biased representation. \todo{cite: Radovanovic2010, for
+the definition of hubness}
 
 \paragraph{Communities against genre.} Louvain communities are computed on the
 undirected union graph with unit edge weights (the cosine weights of a kNN graph
@@ -316,7 +315,7 @@ the partition and the genre labels (arithmetic-mean normalisation), averaged ove
 seeds. Reported beside it, because a partition that changes from one seed to the
 next says little about the graph: the modularity of the partition and its
 stability, the mean adjusted Rand index over all pairs of seeds. Isolated nodes
-are communities of their own. \todo{Cite Blondel et al.\ (2008) once verified.}
+are communities of their own. \todo{cite: Blondel2008}
 
 \paragraph{Label homophily.} The fraction of directed edges whose two endpoints
 share \texttt{genre\_top}. On a graph built without removing near-duplicates this
