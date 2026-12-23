@@ -175,7 +175,9 @@ Read it in full before the report leans on the 0.825.
 Arhan Vohra and Taketo Akama, arXiv:2601.19109, 2026 (v1 of 27 January 2026).
 A preprint: the arXiv page gives no journal reference and OpenAlex lists no
 published version. Licence of the paper: CC BY-SA 4.0 (arXiv page); only
-cited. Not yet read: everything below comes from the abstract.
+cited. Not yet read: everything below comes from the abstract, except the
+name of the ABX data set, taken from a spot check of the paper's arXiv HTML
+version (its reference list cites `Hashizume2025`) on 2026-12-23.
 
 *What it gives.* According to the abstract: pretrained text-audio embeddings
 (CLAP and MuQ-MuLan), with no fine-tuning, reach a perceptual alignment on
@@ -194,7 +196,8 @@ pretrained audio embeddings scored against human similarity judgements, and a
 linear map fitted on such judgements (as the linear variant of `human_siamese`
 over MERT's titular layer). Differences, as far as the abstract goes: other
 embeddings (CLAP and MuQ-MuLan, trained with text, where `e12` uses MERT); other
-judgements (ABX preferences from listening tests, where `e12` uses the 860
+judgements (ABX preferences from listening tests, Inst-Sim-ABX,
+`Hashizume2025`, where `e12` uses the 860
 odd-one-out constraints of MagnaTagATune, `Wolff2012`); source separation and
 per-instrument weights, which `e12` does not have; and the abstract reports no
 head trained on genre, which is what `e12` sets against the human-trained
@@ -838,8 +841,8 @@ and minimum, and the complement as `1 - a`, which are the `maximum` t-conorm,
 the `minimum` t-norm and the standard complement of
 `musicsim/fuzzy/operators.py`. The other operators of that module (the product
 and Łukasiewicz t-norms, the probabilistic sum and Łukasiewicz t-conorms) are
-not attributed to this article, and neither is the alpha-cut until the reading
-confirms it; they have no source recorded here yet.
+not attributed to this article: their source is `Klement2000`. Neither is the
+alpha-cut, until the reading confirms it; it has no source recorded here yet.
 
 *Where it is used.* `musicsim/fuzzy/operators.py` (tested in
 `tests/test_fuzzy_operators.py`), the only module of the fuzzy block in the
@@ -1439,22 +1442,76 @@ them.
 
 ## Open items
 
-1. Promote every `[to read]` entry to `[verified]`, or drop the claim that rests
-   on it.
-2. `Logan2003`: the venue is confirmed (SIGIR 2003 Workshop on the Evaluation
-   of Music Information Retrieval Systems, Toronto, 1 August 2003, per the
-   Columbia Academic Commons record). It has no page numbers: the PDF prints
-   none and no record checked gives any, so the `.bib` entry has no `pages`
-   field. Add them only if a source with page numbers turns up (for instance
-   a printed collection of the workshop papers).
-3. Settle whether "academic use, no explicit licence" is the wording the
-   supervisor wants for MagnaTagATune in the report.
-4. Read and verify the twelve classical-technique and fuzzy-modelling entries
-   (`Tzanetakis2002` through `Kornblith2019`) before the sections that cite them
-   (report sections 2, 4 and 6) are written past `\todo` stage.
-5. Confirm exact venue, year and author list for `Mamdani1975` and
-   `Takagi1985`: they are cited here from memory of the standard reference
-   and need a primary-source check before entering `report/bibliography.bib`.
-   Both wait for the supervisor to confirm F2; until then they get neither.
-   (`Mandel2005`, `LedoitWolf2004`, `Keller1985` and `Hullermeier2012` are
-   now checked and in the `.bib`; the title of `Hullermeier2012` was wrong.)
+Each item names its owner: Student 1, Student 2 or the supervisor, as in
+report chapter 9.
+
+1. **Owner: Student 1.** Six `[to read]` entries are already cited with
+   `\cite` in the report, which the status rule above does not allow:
+   `Hadsell2006`, `Schroff2015`, `Li2023`, `Cleveland2020`, `Ellis2002` and
+   `Logan2003`. Read them first and promote each to `[verified]`, or drop the
+   claim that rests on it. The other `[to read]` entries follow, in the order
+   of Student 1's reading list (kept outside the repository). `Logan2003` has
+   no page numbers: the PDF prints none and no record checked gives any, so its
+   `.bib` entry has no `pages` field; add them only if a source with page
+   numbers turns up (for instance a printed collection of the workshop papers).
+2. **Owner: Student 1.** Fourteen `[to read]` entries are marked in the report
+   with `\todo{cite: …}`: `Tzanetakis2002`, `Mandel2005`, `Kornblith2019`,
+   `Zadeh1965`, `Rosenfeld1975`, `McInnes2018`, `Keller1985`, `Bezdek1981` and
+   `Hullermeier2012` (chapter 2), `Schnitzer2012` and `Hubert1985` (chapter 4),
+   `Holm1979`, `Radovanovic2010` and `Blondel2008` (chapter 5). Each has to be
+   read and promoted before its `\todo` becomes a `\cite`; the change is then
+   mechanical (`\todo{cite: X}` to `~\cite{X}`). `Mamdani1975` and `Takagi1985`
+   also carry one (item 5).
+3. **Owner: the supervisor.** Settle whether "academic use, no explicit
+   licence" is the wording the supervisor wants for MagnaTagATune in the
+   report.
+4. **Owner: Student 1, with Student 2, who writes sections 5.9 and 6.5.**
+   Sections 5.9 and 6.5 say "fuzzy ARI" and section 2.6 says "fuzzy Rand
+   index", but `Hullermeier2012` generalises the Rand index, not the adjusted
+   one (a word search of the author's HAL copy finds no adjusted index;
+   "adjusted" appears only in the title of its reference to Brouwer, 2009, in
+   the Journal of Intelligent Information Systems, unchecked). Either the
+   report says "fuzzy Rand index" throughout, or a source for an adjusted fuzzy
+   index gets an entry here and in the `.bib`. If the article requires fuzzy
+   partitions (memberships that sum to one), section 5.9 also has to say how
+   the multi-label memberships of F3 (FMA subgenres, MagnaTagATune tags) are
+   normalised.
+5. **Owner: the supervisor.** Confirm F2. `Mamdani1975` and `Takagi1985` wait
+   for that decision: they are cited here from memory of the standard
+   reference, with no `.bib` entry. If F2 goes ahead, Student 1 checks their
+   venue, year and author list against the primary source before they enter
+   `report/bibliography.bib`; if not, both entries and their `\todo{cite: …}`
+   in `02_related_work.tex` are dropped.
+6. **Owner: Student 1, on reading `McInnes2018`, with Student 2, who writes
+   section 4.11.** The membership of F1 in section 4.11 (a per-node offset and
+   scale with the memberships of the k neighbours summing to log2 k,
+   symmetrised with the probabilistic sum) looks like UMAP's local
+   construction. Section 2.6 calls UMAP's fuzzy simplicial sets "a related
+   construction" and section 4.11 gives no source. If the reading confirms it,
+   both sections should attribute F1 to `McInnes2018`.
+7. **Owner: Student 1.** Techniques in the code with no source here, and
+   planned uses to confirm or drop:
+   - chroma (`librosa.feature.chroma_stft`), the harmonic separation
+     (`librosa.effects.harmonic`) and the tempo estimator
+     (`librosa.feature.tempo`) of `musicsim/extractors/acoustic.py`;
+   - the `same_artist` relevance function (planned, `Cleveland2020`): today
+     only the `artist_filter` variant exists; drop it here if it is not going
+     to be written;
+   - `musicsim/evaluation/probes.py` (planned) and experiment `e05` (planned;
+     `Castellon2021` and `Yuan2023`; the classical-classification and probing
+     milestone of stage S2 is still pending);
+   - `Gruzd2007`: keep it only if the report describes how the MIREX AMS
+     judgements were collected; the analysis of those judgements that
+     `Downie2008` cites (Jones, Downie and Ehmann, ISMIR 2007, unchecked) may
+     fit better.
+8. **Owner: Student 2.** Techniques in the code with no source here, and
+   planned uses to confirm or drop:
+   - the paired artist subsampling without replacement of `e03`
+     (`paired_artist_subsample` in `musicsim/evaluation/bootstrap.py`; section
+     5.7 says it is not a bootstrap), which has no source (candidate,
+     unchecked: a textbook on subsampling such as Politis, Romano and Wolf);
+   - `Mandel2005` attributes the full-covariance Gaussian with symmetric KL to
+     Moreno et al. (2004): decide whether the planned `gauss_mfcc` cites them
+     too;
+   - experiment `e09` (planned) and `musicsim/evaluation/link.py` (planned;
+     `Kornblith2019`).
