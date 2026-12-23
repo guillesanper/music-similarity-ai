@@ -768,23 +768,53 @@ not mention tonnetz: the descriptor lists of sections 2.1 and 4.5 leave it out.
 ---
 
 ### `Mandel2005` — Song-Level Features and Support Vector Machines for Music Classification `[to read]`
+<https://doi.org/10.5281/zenodo.1415024>
+
+Michael I. Mandel and Daniel P. W. Ellis, Proceedings of the 6th
+International Conference on Music Information Retrieval (ISMIR 2005), London,
+11–15 September 2005, pp. 594–599. Venue, place and date checked against the
+Zenodo record of the ISMIR proceedings (which gives the second author as "Dan
+Ellis"; the `.bib` entry follows the PDF and OpenAlex, "Daniel P. W. Ellis",
+as `Ellis2002` and `Logan2003` do); the pages are the ones printed on the
+paper's PDF in that record (neither Zenodo nor OpenAlex gives them). Not yet
+read.
 
 *What it gives.* The single-Gaussian-per-song model over MFCC frames (mean
 plus full covariance), the basis of `gauss_mfcc`, and its comparison via
-symmetric KL divergence.
+symmetric KL divergence. To check when reading: the paper credits the
+single full-covariance Gaussian with symmetric KL to Moreno et al. (2004)
+and also compares songs by the Mahalanobis distance between "MFCC
+statistics" vectors (seen in a word search of the PDF, not a reading), so
+decide whether `Mandel2005` is the right attribution for both, and whether
+the KL it uses is the closed form between Gaussians that `gauss_mfcc` needs.
 
-*Where it is used.* `musicsim/extractors/gauss_mfcc.py`,
-`musicsim/similarity.py` (stage S2), report sections 2 and 4.
+*Where it is used.* `musicsim/extractors/gauss_mfcc.py` (planned) and
+`musicsim/similarity.py` (planned), neither of which exists yet. Report
+section 2.1 (`\todo{cite: Mandel2005}` in `02_related_work.tex`); sections
+4.5 (classical techniques), 4.10 (similarity measures) and 5.8 (similarity
+measures and classical classifiers) describe `gauss_mfcc` and the symmetric
+KL divergence inside `\todo`s, without a citation.
 
 ---
 
 ### `LedoitWolf2004` — A Well-Conditioned Estimator for Large-Dimensional Covariance Matrices `[to read]`
+<https://doi.org/10.1016/S0047-259X(03)00096-4>
+
+Olivier Ledoit and Michael Wolf, Journal of Multivariate Analysis 88(2),
+pp. 365–411, February 2004. Checked against the Crossref record. Not yet
+read.
 
 *What it gives.* The shrinkage estimator used to regularise the covariance
-matrix for the Mahalanobis similarity measure on `mfcc` and `acoustic`.
+matrix for the Mahalanobis similarity measure on `mfcc` and `acoustic`. To
+check when reading: that the shrinkage target is the scaled identity and the
+intensity is estimated from the data in closed form, which is what
+`sklearn.covariance.LedoitWolf` (`Pedregosa2011`) computes, if the measure is
+implemented with it.
 
-*Where it is used.* `musicsim/similarity.py` (stage S2), report section 4
-(similarity measures).
+*Where it is used.* `musicsim/similarity.py` (planned; it does not exist yet).
+Report sections 2.2, 4.10 (similarity measures) and 5.8 (similarity measures
+and classical classifiers) name "Ledoit-Wolf" inside `\todo`s, without a
+citation.
 
 ---
 
@@ -822,6 +852,35 @@ a `\todo`, without a citation.
 
 ---
 
+### `Klement2000` — Triangular Norms `[to read]`
+<https://doi.org/10.1007/978-94-015-9540-7>
+
+Erich Peter Klement, Radko Mesiar and Endre Pap, *Triangular Norms*, Trends
+in Logic 8, Kluwer Academic Publishers, Dordrecht, 2000. Authors, title and
+year checked against the Crossref record (which gives the digital edition's
+publisher, Springer Netherlands); the series volume against the book's
+Springer page; the original publisher and place against the Open Library
+record of the print edition (ISBN 0-7923-6416-3). Not yet read; closed
+access.
+
+*What it gives.* The reference monograph on t-norms and t-conorms, for the
+operators of `musicsim/fuzzy/operators.py` that `Zadeh1965` does not give:
+the product and Łukasiewicz t-norms, the probabilistic sum and Łukasiewicz
+t-conorms, and their duality under the standard complement `1 - a`, on which
+the module's choice of exactly three dual pairs and its ordering
+`maximum <= probabilistic_sum <= lukasiewicz` rest. To check when reading:
+where it defines the four basic t-norms and their dual t-conorms, and that
+the ordering holds as the module states it. It is not the source of the
+alpha-cut, which stays unattributed until the reading of `Zadeh1965`
+settles it.
+
+*Where it is used.* `musicsim/fuzzy/operators.py` (tested in
+`tests/test_fuzzy_operators.py`), and through it the symmetrisation of F1 in
+`musicsim/fuzzy/graph.py` (planned). Report section 4.11 lists the three
+t-conorms inside a `\todo`, without a citation.
+
+---
+
 ### `Rosenfeld1975` — Fuzzy Graphs `[to read]`
 <https://doi.org/10.1016/B978-0-12-775260-0.50008-6>
 
@@ -849,14 +908,32 @@ experiment `e11` (planned; report sections 5.9 and 6.5). Report section 2.6
 
 ---
 
-### `McInnes2018` — UMAP: Uniform Manifold Approximation and Projection `[to read]`
+### `McInnes2018` — UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction `[to read]`
+<https://arxiv.org/abs/1802.03426>
+
+Leland McInnes, John Healy and James Melville, arXiv:1802.03426, 2018
+(v1 9 February 2018, v3 18 September 2020). Checked against the arXiv
+listing and the OpenAlex record, which give no journal reference and no
+published version; the arXiv licence is the default non-exclusive one. The
+full title has "for Dimension Reduction", which the old heading left out; the
+key does not change. Not yet read.
 
 *What it gives.* Fuzzy simplicial sets as a related construction for local,
 calibrated membership from a distance, cited as related work for the F1
-membership function ($\rho_i$, $\sigma_i$ calibration).
+membership function ($\rho_i$, $\sigma_i$ calibration). To check when
+reading: the F1 membership of report section 4.11,
+$\mu_{ij} = \exp(-(d_{ij} - \rho_i)/\sigma_i)$ with $\rho_i$ the distance to
+the nearest neighbour and $\sigma_i$ set so that $\sum \mu = \log_2 k$,
+looks like UMAP's own local construction, and UMAP symmetrises it with the
+fuzzy union $a + b - ab$, the probabilistic sum of
+`musicsim/fuzzy/operators.py`. If the reading confirms both, F1 takes them
+from this paper and the report should say so, instead of calling it only a
+related construction.
 
-*Where it is used.* Report section 2 (fuzzy modelling), as related work only;
-not a dependency of `musicsim/fuzzy/graph.py`.
+*Where it is used.* Report section 2.6 (`\todo{cite: McInnes2018}` in
+`02_related_work.tex`), as related work. Through the F1 membership above it
+may also be the source of `musicsim/fuzzy/graph.py` (planned; report section
+4.11), which does not exist yet.
 
 ---
 
@@ -865,9 +942,13 @@ not a dependency of `musicsim/fuzzy/graph.py`.
 *What it gives.* Mamdani-style fuzzy inference (min/max composition,
 centroid defuzzification), one of the two inference schemes F2 may use.
 
-*Where it is used.* `musicsim/fuzzy/inference.py` (F2, optional extension after
-stage S4: the supervisor did not endorse the rule-based route), report sections
-2 and 4.
+*Where it is used.* `musicsim/fuzzy/inference.py` (planned; F2, optional
+extension after stage S4: the supervisor did not endorse the rule-based
+route), report sections 2.6 and 4.11.
+
+*Status.* Pending supervisor confirmation (F2). Its metadata are unchecked
+and it has no `.bib` entry; both wait for the supervisor to confirm F2 (Open
+item 5).
 
 ---
 
@@ -876,8 +957,12 @@ stage S4: the supervisor did not endorse the rule-based route), report sections
 *What it gives.* Takagi-Sugeno (zero-order) fuzzy inference, the second
 inference scheme F2 may use.
 
-*Where it is used.* `musicsim/fuzzy/inference.py` (F2, optional extension after
-stage S4), report sections 2 and 4.
+*Where it is used.* `musicsim/fuzzy/inference.py` (planned; F2, optional
+extension after stage S4), report sections 2.6 and 4.11.
+
+*Status.* Pending supervisor confirmation (F2). Its metadata are unchecked
+and it has no `.bib` entry; both wait for the supervisor to confirm F2 (Open
+item 5).
 
 ---
 
@@ -1367,9 +1452,9 @@ them.
 4. Read and verify the twelve classical-technique and fuzzy-modelling entries
    (`Tzanetakis2002` through `Kornblith2019`) before the sections that cite them
    (report sections 2, 4 and 6) are written past `\todo` stage.
-5. Confirm exact venue, year and author list for `Mandel2005`,
-   `LedoitWolf2004`, `Mamdani1975` and `Takagi1985`: they are cited here from
-   memory of the standard reference and need a primary-source check before
-   entering `report/bibliography.bib`. (`Keller1985` and `Hullermeier2012` are
-   now checked against Crossref and in the `.bib`; the title of
-   `Hullermeier2012` was wrong.)
+5. Confirm exact venue, year and author list for `Mamdani1975` and
+   `Takagi1985`: they are cited here from memory of the standard reference
+   and need a primary-source check before entering `report/bibliography.bib`.
+   Both wait for the supervisor to confirm F2; until then they get neither.
+   (`Mandel2005`, `LedoitWolf2004`, `Keller1985` and `Hullermeier2012` are
+   now checked and in the `.bib`; the title of `Hullermeier2012` was wrong.)
