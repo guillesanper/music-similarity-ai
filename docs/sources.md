@@ -203,21 +203,159 @@ heads. A 2026 preprint, not peer reviewed as far as the arXiv page shows.
 ---
 
 ### `Ellis2002` — The Quest for Ground Truth in Musical Artist Similarity `[to read]`
-<https://archives.ismir.net/ismir2002/paper/000060.pdf>
+<https://doi.org/10.5281/zenodo.1415602>
+
+Daniel P. W. Ellis, Brian Whitman, Adam Berenzweig and Steve Lawrence,
+Proceedings of the 3rd International Conference on Music Information Retrieval
+(ISMIR), Paris, France, pp. 170–177, 2002. Authors, title, venue and year
+checked against the Zenodo record of the ISMIR proceedings; the pages come from
+OpenAlex and match the eight pages of the PDF, which prints no page numbers.
+The URL given here before (`archives.ismir.net/ismir2002/paper/000060.pdf`)
+returned 404 on 2026-12-23. Not yet read.
 
 *What it gives.* The canonical statement of the problem: there is no ground truth
-for musical similarity, and every substitute distorts it.
+for musical similarity, and every substitute distorts it. According to the
+abstract: several attempts to build a full similarity matrix for some 400
+popular artists by regularizing limited subjective judgement data, evaluated
+against direct judgements collected in a web survey in April 2002; subjective
+artist similarities vary a lot between users, "casting doubt on the concept of
+a single 'ground truth'", but the best measure agrees reasonably with the
+survey and is a usable stand-in. The introduction lists the problems behind
+this: individual variation, multiple dimensions, asymmetry, and the variability
+and span of an artist's output.
 
-*Where it is used.* Report section 1.1. Located through `Karamanolakis2016`.
+*Where it is used.* Report section 1.1: the `\todo` of `01_introduction.tex`
+asks to cite it for the ground-truth problem. Located through
+`Karamanolakis2016`.
+
+*Warnings.* It is about artist similarity, whereas this project's ground truth
+is at track or clip level (genre labels on FMA, the MagnaTagATune constraints
+of `Wolff2012`). Licence of the paper: the Zenodo record gives "other,
+non-commercial"; only cited.
 
 ---
 
 ### `Logan2003` — Toward Evaluation Techniques for Music Similarity `[to read]`
+<https://doi.org/10.7916/D8H99FK6>
 
-*What it gives.* Early evaluation methodology for similarity measures.
+Beth Logan, Daniel P. W. Ellis and Adam Berenzweig, SIGIR 2003 Workshop on the
+Evaluation of Music Information Retrieval Systems, Toronto, Canada, 1 August
+2003. Authors, title, workshop and date checked against the record in Columbia
+Academic Commons, which holds the PDF. No page numbers: the five-page PDF
+prints none, and neither that record nor OpenAlex gives any. OpenAlex also
+lists an HP Labs technical report of the paper (HPL-2003-159), whose PDF did
+not download on 2026-12-23. Not yet read.
+
+*What it gives.* Early evaluation methodology for similarity measures. According
+to the abstract: a database of acoustic and web-mined data for 400 popular
+artists, shared as features rather than audio to avoid copyright problems; an
+evaluation methodology that lets any data source act as the ground truth and
+shows which one forms the best collective ground truth; and a methodology for
+similarity judgements collected from people through a survey.
 
 *Where it is used.* Report section 1.1, alongside `Ellis2002`. Located through
 `Karamanolakis2016`.
+
+*Warnings.* Like `Ellis2002`, it works with artist similarity; the introduction
+says the techniques extend to song similarity given a suitable database.
+
+---
+
+### `Downie2008` — The Music Information Retrieval Evaluation Exchange (2005–2007): A Window into Music Information Retrieval Research `[to read]`
+<https://doi.org/10.1250/ast.29.247>
+
+J. Stephen Downie, Acoustical Science and Technology 29(4), pp. 247–255, 2008.
+Checked against Crossref; open access on J-STAGE. Not yet read.
+
+*What it gives.* An overview of MIREX, the community evaluation campaign of MIR
+systems, from 2005 to 2007, including the Audio Music Similarity and Retrieval
+task (AMS, run in 2006 and 2007). A spot check of the PDF (not a reading): in
+AMS the systems are evaluated post hoc by volunteers, who judge the similarity
+between a query "seed" and each retrieved "candidate" on a broad scale (Not
+Similar, Somewhat Similar, Very Similar) and on a fine, continuous, 10-point
+scale. The abstract adds the "glass ceiling" that spectral approaches seem to
+reach, which the MIREX results support, and that the test collections cannot
+be used outside the annual MIREX cycle because of intellectual property issues.
+
+*Where it is used.* Nowhere yet: not in the code and not cited in the report.
+Candidate for report sections 1.1 (what is used instead of a ground truth) and
+2.4 (`sec:similarity-ground-truth`), as the community evaluation of audio
+similarity against human graders.
+
+*Warnings.* AMS judgements are graded scores on seed–candidate pairs, whereas
+the MagnaTagATune constraints used in `e12` (`Wolff2012`) are relative choices
+within a triplet; and the MIREX collections are not distributed, so the
+project cannot evaluate against them. The paper does not name the tool the
+graders used; that it was Evalutron 6000 (`Gruzd2007`) is not confirmed by any
+source checked here. Its analysis of human similarity judgements is cited as
+M. C. Jones, J. S. Downie and A. F. Ehmann, "Understanding human judgments of
+similarity in music information retrieval", ISMIR 2007, pp. 101–106 (as
+`Downie2008` cites it; not checked: the same pages are given there for another
+ISMIR paper).
+
+---
+
+### `Gruzd2007` — Evalutron 6000: Collecting Music Relevance Judgments `[to read]`
+<https://doi.org/10.1145/1255175.1255307>
+
+Anatoliy A. Gruzd, J. Stephen Downie, M. Cameron Jones and Jin Ha Lee,
+Proceedings of the 7th ACM/IEEE-CS Joint Conference on Digital Libraries
+(JCDL), Vancouver, Canada, p. 507, 2007: a one-page paper. Checked against
+Crossref (title "Evalutron 6000", subtitle "collecting music relevance
+judgments"). Closed access: OpenAlex has no abstract and no open copy, and the
+MIREX wiki (`music-ir.org`) did not respond on 2026-12-23. Not yet read:
+nothing below comes from the paper.
+
+*What it gives.* By its title, a system for collecting music relevance
+judgements, from the same group that runs MIREX (`Downie2008`). That it is the
+tool through which the AMS graders gave their broad and fine scores is
+expected but not confirmed here.
+
+*Where it is used.* Nowhere yet. Candidate for report section 2.4, next to
+`Downie2008`, only if the report describes how the AMS judgements were
+collected.
+
+---
+
+### `Hashizume2025` — Investigation of Perceptual Music Similarity Focusing on Each Instrumental Part (Inst-Sim-ABX) `[to read]`
+<https://doi.org/10.1109/ICASSP49660.2025.10887810>
+
+Yuka Hashizume and Tomoki Toda, IEEE International Conference on Acoustics,
+Speech and Signal Processing (ICASSP), Hyderabad, India, pp. 1–5, 2025.
+Checked against Crossref and the arXiv page (arXiv:2502.02138, v1 of
+4 February 2025, comment "Accepted ICASSP 2025"). Dataset, the "Instrumental
+Similarity ABX Dataset": <https://github.com/zume06/Inst-Sim-ABX-Dataset>.
+Not yet read.
+
+*What it gives.* The Inst-Sim-ABX dataset of human similarity judgements.
+According to the abstract: a large-scale ABX listening test on the tracks and
+stems of the test set of Slakh2100 (synthesized multitrack songs), judged from
+four perspectives (timbre, rhythm, melody and overall); perceptual similarity
+varies with the instrumental part attended to, rhythm and melody weigh more
+than timbre (except the melody of drums), and earlier similarity features
+mainly capture timbre. According to the dataset README: 5-second segments of
+stems (drums, bass, piano, guitar, residuals) and of the mix; two
+configurations, XYC (Y another segment of X's track, C from another track) and
+XAB (three different tracks); each answer is A+, A−, B+ or B− per perspective;
+dummy questions remove inattentive subjects; 26 898 valid answers.
+
+*Where it is used.* Nowhere yet. Candidate for report section 2.4, as a recent
+set of human judgements, and for the discussion of `e12`, together with
+`Vohra2026`, which evaluates on it.
+
+*Warnings.* The number of subjects differs between sources: the ICASSP
+abstract says 586, the README corrects it to 632 (and those in the additional
+experiments from 328 to 347), and `Vohra2026` reports 281 unique subjects; the
+README says the number of unique subjects did not change, without giving it.
+The README also points to a later paper in APSIPA Transactions on Signal and
+Information Processing (2026,
+<https://www.emerald.com/atsip/article/15/1/249/1359544>) as the one with the
+correct figures; not checked. Licence: the repository has no licence file, and
+the README allows research use only on condition of citing the paper. The
+audio is not in the repository: segments are given as indices into Slakh2100.
+Not used by the project: its judgements are ABX choices on synthesized audio,
+whereas `e12` uses odd-one-out constraints on real recordings
+(`Wolff2012`).
 
 ---
 
@@ -1131,8 +1269,12 @@ them.
 
 1. Promote every `[to read]` entry to `[verified]`, or drop the claim that rests
    on it.
-2. Confirm the exact venue and pages of `Logan2003`, which is currently cited
-   second-hand.
+2. `Logan2003`: the venue is confirmed (SIGIR 2003 Workshop on the Evaluation
+   of Music Information Retrieval Systems, Toronto, 1 August 2003, per the
+   Columbia Academic Commons record). It has no page numbers: the PDF prints
+   none and no record checked gives any, so the `.bib` entry has no `pages`
+   field. Add them only if a source with page numbers turns up (for instance
+   a printed collection of the workshop papers).
 3. Settle whether "academic use, no explicit licence" is the wording the
    supervisor wants for MagnaTagATune in the report.
 4. Read and verify the twelve classical-technique and fuzzy-modelling entries
