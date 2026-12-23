@@ -794,22 +794,58 @@ All entries in this section are `[to read]`: they must be read in full and
 verified before the report cites them (V.11).
 
 ### `Zadeh1965` — Fuzzy Sets `[to read]`
+<https://doi.org/10.1016/S0019-9958(65)90241-X>
+
+L. A. Zadeh, Information and Control 8(3), pp. 338–353, June 1965. Checked
+against the Crossref and OpenAlex records (Crossref gives the initials only;
+OpenAlex gives the full name, Lotfi Asker Zadeh). Neither record has an
+abstract. Not yet read.
 
 *What it gives.* The foundational definition of graded set membership that
-the whole fuzzy block (F1–F4) builds on.
+the whole fuzzy block (F1–F4) builds on. To check when reading: that it
+defines the union and intersection of two fuzzy sets as the pointwise maximum
+and minimum, and the complement as `1 - a`, which are the `maximum` t-conorm,
+the `minimum` t-norm and the standard complement of
+`musicsim/fuzzy/operators.py`. The other operators of that module (the product
+and Łukasiewicz t-norms, the probabilistic sum and Łukasiewicz t-conorms) are
+not attributed to this article, and neither is the alpha-cut until the reading
+confirms it; they have no source recorded here yet.
 
-*Where it is used.* `musicsim/fuzzy/*` (stage S2), report section 2 (fuzzy
-modelling) and section 4.
+*Where it is used.* `musicsim/fuzzy/operators.py` (tested in
+`tests/test_fuzzy_operators.py`), the only module of the fuzzy block in the
+repository so far, and through it every planned component: F1 (fuzzy
+similarity graph), F3a (fuzzy kNN), F3b (fuzzy c-means) and F4
+(model-versus-human ambiguity), evaluated in experiment `e11` (planned).
+Report section 2.6 (`\todo{cite: Zadeh1965}` in `02_related_work.tex`).
+Section 4.11 (fuzzy block) describes the t-conorms and alpha-cuts of F1 inside
+a `\todo`, without a citation.
 
 ---
 
 ### `Rosenfeld1975` — Fuzzy Graphs `[to read]`
+<https://doi.org/10.1016/B978-0-12-775260-0.50008-6>
+
+Azriel Rosenfeld, "Fuzzy Graphs", in L. A. Zadeh et al. (eds.), *Fuzzy Sets
+and Their Applications to Cognitive and Decision Processes*, Academic Press,
+New York, 1975, pp. 77–95. Chapter, pages and book title checked against the
+Crossref record of the chapter (whose title field has the article's
+acknowledgement footnote attached to it); publisher, place and editor against
+the Open Library record of the book (ISBN 0-12-775260-9), which names only the
+first editor ("edited by Lotfi A. Zadeh ... [et al.]"), so the `.bib` entry
+lists him and "others". The book collects the papers of the U.S.–Japan
+Seminar on Fuzzy Sets and Their Applications (Berkeley, 1974), per the same
+record. Neither record has an abstract. Not yet read; closed access.
 
 *What it gives.* Fuzzy graphs, i.e. graphs with graded edge membership instead
-of a crisp 0/1 edge, the formal object F1 constructs.
+of a crisp 0/1 edge, the formal object F1 constructs. To check when reading:
+whether the definition also grades the vertices (F1 gives every track full
+membership) and what condition it puts on the edge degrees.
 
-*Where it is used.* `musicsim/fuzzy/graph.py` (F1, stage S2), report
-sections 2 and 4.
+*Where it is used.* `musicsim/fuzzy/graph.py` (planned; F1, fuzzy similarity
+graph, report section 4.11), which symmetrises and cuts the graph with the
+t-conorms and alpha-cuts of `musicsim/fuzzy/operators.py`; evaluated in
+experiment `e11` (planned; report sections 5.9 and 6.5). Report section 2.6
+(`\todo{cite: Rosenfeld1975}` in `02_related_work.tex`).
 
 ---
 
@@ -846,33 +882,84 @@ stage S4), report sections 2 and 4.
 ---
 
 ### `Keller1985` — A Fuzzy K-Nearest Neighbor Algorithm `[to read]`
+<https://doi.org/10.1109/TSMC.1985.6313426>
 
-*What it gives.* Fuzzy kNN classification, the basis of F3a: graded genre
-membership from the similarity graph.
+James M. Keller, Michael R. Gray and James A. Givens, IEEE Transactions on
+Systems, Man, and Cybernetics SMC-15(4), pp. 580–585, July 1985. Checked
+against the Crossref and OpenAlex records. Not yet read; closed access.
 
-*Where it is used.* `musicsim/fuzzy/knn.py` (F3a, stage S2), report sections
-2 and 4.
+*What it gives.* According to its abstract (OpenAlex record), a fuzzy version
+of the K-nearest-neighbour rule, so that the labelled neighbours are not all
+given equal weight whatever their typicalness, with three methods of assigning
+fuzzy memberships to the labelled samples. It is the basis of F3a: graded
+genre membership from the neighbours in the similarity graph. To check when
+reading: which of the three labelling methods F3a should take, and how the
+neighbours' memberships are weighted by distance.
+
+*Where it is used.* `musicsim/fuzzy/knn.py` (planned; F3a, the fuzzy kNN half
+of F3, named "Keller et al. 1985" inside the `\todo` of report section 4.11),
+compared with the crisp kNN and the classical classifiers in experiment `e11`
+(planned; report section 5.9). Report section 2.6 (`\todo{cite: Keller1985}`
+in `02_related_work.tex`).
 
 ---
 
 ### `Bezdek1981` — Pattern Recognition with Fuzzy Objective Function Algorithms `[to read]`
+<https://doi.org/10.1007/978-1-4757-0450-1>
+
+James C. Bezdek, *Pattern Recognition with Fuzzy Objective Function
+Algorithms*, Plenum Press, New York, 1981. Checked against the Crossref record
+of the DOI (which gives the current publisher of the digital edition,
+Springer US) and the Open Library record of the first printing (Plenum Press,
+New York, 1981, ISBN 0-306-40671-3). Neither record has an abstract. Not yet
+read; closed access.
 
 *What it gives.* Fuzzy c-means clustering, the basis of F3b: overlapping
-genre communities over the embeddings.
+genre communities over the embeddings. To check when reading: the chapter
+and section that define the objective and the membership update the planned
+module follows, so the report can cite them and not the whole book.
 
-*Where it is used.* `musicsim/fuzzy/cmeans.py` (F3b, stage S2), report
-sections 2 and 4.
+*Where it is used.* `musicsim/fuzzy/cmeans.py` (planned; F3b, the fuzzy
+c-means half of F3, named "Bezdek 1981" inside the `\todo` of report section
+4.11), evaluated in experiment `e11` (planned; report sections 5.9 and 6.5).
+Report section 2.6 (`\todo{cite: Bezdek1981}` in `02_related_work.tex`).
 
 ---
 
-### `Hullermeier2012` — The Rand Index and Beyond `[to read]`
+### `Hullermeier2012` — Comparing Fuzzy Partitions: A Generalization of the Rand Index and Related Measures `[to read]`
+<https://doi.org/10.1109/TFUZZ.2011.2179303>
 
-*What it gives.* The fuzzy Rand index used to score F3 against multi-label
-ground truth, and as the fuzzy analogue of the crisp ARI used for Louvain
-communities.
+Eyke Hüllermeier, Maria Rifqi, Sascha Henzgen and Robin Senge, IEEE
+Transactions on Fuzzy Systems 20(3), pp. 546–556, June 2012. Checked against
+the Crossref and OpenAlex records and the HAL record (hal-00734389, with the
+author's proof in open access), which gives the umlaut that Crossref drops.
+OpenAlex dates it 2011, the year it appeared online. The title this entry
+carried before ("The Rand Index and Beyond") was written from memory and was
+wrong. Not yet read.
 
-*Where it is used.* `musicsim/evaluation/fuzzy_metrics.py` (stage S2), report
-sections 4 and 6 (fuzzy modelling).
+*What it gives.* According to its abstract (HAL record), a fuzzy extension of
+the measures that compare two clusterings by counting concordant and
+discordant pairs of points, the Rand index and the Jaccard measure among them,
+with metric properties that earlier extensions lack. In this project, the
+fuzzy Rand index that scores F3 (fuzzy kNN and fuzzy c-means) against
+multi-label ground truth (FMA sub-genres, MTT tags), as the fuzzy counterpart
+of the ARI of the Louvain communities (`Hubert1985`).
+
+*Where it is used.* `musicsim/evaluation/fuzzy_metrics.py` (planned; scoring
+of F3), experiment `e11` (planned). Report section 2.6
+(`\todo{cite: Hullermeier2012}` in `02_related_work.tex`, as the "fuzzy Rand
+index"), and sections 5.9 and 6.5 (as "fuzzy ARI", inside `\todo`).
+
+*Warnings.* The article generalises the Rand index, not the *adjusted* Rand
+index: a word search of the HAL proof (a spot check, not a reading) finds
+"adjusted" only in the title of its reference [9], R. Brouwer, "Extending the
+Rand, adjusted Rand and Jaccard indices to fuzzy partitions", Journal of
+Intelligent Information Systems 32, pp. 213–235, 2009 (secondary citation,
+unchecked). If sections 5.9 and 6.5 keep "fuzzy ARI", they need a source for
+the adjustment for chance, possibly that one; otherwise they should say
+"fuzzy Rand index", as section 2.6 does. Also to check when reading: whether
+the measure assumes fuzzy partitions (memberships of each item summing to
+one), which raw multi-label tags are not.
 
 ---
 
@@ -1281,7 +1368,8 @@ them.
    (`Tzanetakis2002` through `Kornblith2019`) before the sections that cite them
    (report sections 2, 4 and 6) are written past `\todo` stage.
 5. Confirm exact venue, year and author list for `Mandel2005`,
-   `LedoitWolf2004`, `Mamdani1975`, `Takagi1985`, `Keller1985` and
-   `Hullermeier2012`: they are cited here from memory of the standard
-   reference and need a primary-source check before entering
-   `report/bibliography.bib`.
+   `LedoitWolf2004`, `Mamdani1975` and `Takagi1985`: they are cited here from
+   memory of the standard reference and need a primary-source check before
+   entering `report/bibliography.bib`. (`Keller1985` and `Hullermeier2012` are
+   now checked against Crossref and in the `.bib`; the title of
+   `Hullermeier2012` was wrong.)
