@@ -367,20 +367,137 @@ the `Linear` or `Conv2d` before it carries no bias. The networks are built by
 `musicsim/extractors/vector_siamese.py` and
 `musicsim/extractors/human_siamese.py`. Not cited in the report.
 
+### `Kingma2015` — Adam: A Method for Stochastic Optimization `[to read]`
+<https://arxiv.org/abs/1412.6980>
+
+Diederik P. Kingma and Jimmy Ba, 3rd International Conference on Learning
+Representations (ICLR 2015), San Diego. Authors, title and venue checked
+against the arXiv record, whose comment reads «Published as a conference paper
+at the 3rd International Conference for Learning Representations, San Diego,
+2015»; it gives no pages or DOI. Not yet read.
+
+*What it gives.* Adam, the first-order stochastic optimiser that scales the step
+of each parameter by running estimates of the first and second moments of its
+gradient.
+
+*Where it is used.* `musicsim/training/train.py`: `train` builds
+`torch.optim.Adam` with the caller's learning rate and weight decay, and every
+learned model is trained through it: the CNNs of `musicsim/extractors/cnn.py`
+and `musicsim/extractors/metric_learning.py`, the heads of
+`musicsim/extractors/vector_siamese.py` (`siamese_emb`, `siamese_desc`) and
+`musicsim/extractors/human_siamese.py`, the latter through the cross-validation
+of `musicsim/training/constraints.py`. Report section 4.7.1 names Adam
+(`04_methods.tex`, the grids of `siamese_emb` and of the human-trained heads)
+without citing it. The weight decay is not part of the article: it is the L2
+term that `torch.optim.Adam` adds to the gradient (not the decoupled variant of
+`torch.optim.AdamW`), and its values (`1e-4`, the grid `{1e-4, 1e-2}`) are this
+project's choice (`musicsim/training/train.py`, module docstring).
+
+### `Srivastava2014` — Dropout: A Simple Way to Prevent Neural Networks from Overfitting `[to read]`
+<https://jmlr.org/papers/v15/srivastava14a.html>
+
+Nitish Srivastava, Geoffrey Hinton, Alex Krizhevsky, Ilya Sutskever and Ruslan
+Salakhutdinov, Journal of Machine Learning Research 15(56), pp. 1929–1958,
+2014. Checked against the citation metadata of the JMLR page. Not yet read.
+
+*What it gives.* Dropout: during training each unit's output is set to zero at
+random with probability `p`, and the whole network is used at evaluation, which
+regularises it.
+
+*Where it is used.* `musicsim/training/models.py`: `MlpHead` puts
+`Dropout(DROPOUT)` (0.2) after every hidden layer, not after the output layer;
+`CnnBackbone` has none. The probability is the `dropout` key of
+`configs/extractors/siamese_emb.yaml`, `siamese_desc.yaml` and
+`human_siamese.yaml` (0.2 in all three), read by
+`musicsim/extractors/vector_siamese.py`, `musicsim/extractors/human_siamese.py`
+and `musicsim/training/constraints.py`; the linear variant of the human-trained
+head has no hidden layer and so no dropout. Report section 4.7.1
+(`04_methods.tex`, the shared head) names it without citing it. To check when
+reading: PyTorch's `nn.Dropout` cites the earlier preprint of Hinton et al.
+(2012, «Improving neural networks by preventing co-adaptation of feature
+detectors», not recorded here) and scales the kept outputs by `1/(1-p)` during
+training, so nothing is rescaled at evaluation; check where the article puts
+that scaling.
+
 ---
 
 ## Classical techniques and similarity measures
 
 ### `Tzanetakis2002` — Musical Genre Classification of Audio Signals `[to read]`
+<https://doi.org/10.1109/TSA.2002.800560>
 
-*What it gives.* The classical acoustic descriptor set beyond MFCC: chroma,
-spectral contrast, centroid, bandwidth, rolloff, zero-crossing rate, RMS
-energy and tempo, pooled as mean and standard deviation. This is the basis of
-the `acoustic` extractor.
+G. Tzanetakis and P. Cook, IEEE Transactions on Speech and Audio Processing
+10(5), pp. 293–302, 2002. Checked against the Crossref record, which gives the
+authors' initials only. Not yet read.
+
+*What it gives.* According to its abstract (OpenAlex record), three feature
+sets for timbral texture, rhythmic content and pitch content, evaluated on
+genre classification of whole files and of frames. It is the classical
+reference for summarising an audio clip as a fixed vector of hand-crafted
+descriptors, the idea behind the `acoustic` extractor. Two descriptors of that
+extractor have sources of their own, the ones librosa gives for its functions:
+spectral contrast (`Jiang2002`) and tonnetz (`Harte2006`, later than this
+article). Chroma has none recorded here (librosa's `chroma_stft` refers to
+D. Ellis's 2007 chroma code). To check when reading: which of the extractor's
+descriptors (chroma, contrast, centroid, bandwidth, rolloff, zero-crossing
+rate, RMS, tempo) the article defines, and whether it summarises frames by mean
+and standard deviation, as the extractor does.
 
 *Where it is used.* `musicsim/extractors/acoustic.py` (configured in
-`configs/extractors/acoustic.yaml`; an untrained reference in experiment `e08`),
-report sections 2 (classical techniques) and 4 (methods).
+`configs/extractors/acoustic.yaml`; an untrained reference in experiment `e08`;
+the input of `siamese_desc`, `configs/extractors/siamese_desc.yaml`). Report
+section 2.1 (`\todo{cite: Tzanetakis2002}` in `02_related_work.tex`) and
+section 4.5 (inside a `\todo`). Both list chroma and spectral contrast among
+the descriptors of Tzanetakis and Cook; if the article does not define them,
+those sentences should cite `Jiang2002` for spectral contrast and leave chroma
+to its own source.
+
+---
+
+### `Jiang2002` — Music Type Classification by Spectral Contrast Feature `[to read]`
+<https://doi.org/10.1109/ICME.2002.1035731>
+
+Dan-Ning Jiang, Lie Lu, Hong-Jiang Zhang, Jian-Hua Tao and Lian-Hong Cai,
+Proceedings of the IEEE International Conference on Multimedia and Expo
+(ICME 2002, Lausanne), pp. 113–116. Authors, title, pages and conference checked
+against the Crossref record, which gives neither a publication year nor a
+volume; OpenAlex dates the record 2003. The year 2002 is the conference's; the
+volume (1) appears only in librosa's reference and is left out of the .bib.
+Not yet read.
+
+*What it gives.* Spectral contrast, as librosa's `spectral_contrast` describes
+it: each frame of the spectrogram is divided into sub-bands, and in each the
+mean energy of the top quantile (peak) is compared with that of the bottom
+quantile (valley); high contrast means clear, narrow-band sound and low contrast
+broad-band noise.
+
+*Where it is used.* `musicsim/extractors/acoustic.py`:
+`librosa.feature.spectral_contrast` on the magnitude STFT with
+`N_CONTRAST_BANDS` (6) bands, pooled as mean and standard deviation; hence also
+`configs/extractors/acoustic.yaml`, `e08` and `siamese_desc`. Report sections
+2.1 and 4.5 name spectral contrast, under `Tzanetakis2002`, without this
+citation.
+
+---
+
+### `Harte2006` — Detecting Harmonic Change in Musical Audio `[to read]`
+<https://doi.org/10.1145/1178723.1178727>
+
+Christopher Harte, Mark Sandler and Martin Gasser, Proceedings of the 1st ACM
+Workshop on Audio and Music Computing Multimedia (held with ACM Multimedia
+2006), pp. 21–26, 2006. Checked against the Crossref record. Not yet read.
+
+*What it gives.* The tonal centroid (tonnetz), as librosa's `tonnetz` describes
+it: the chroma vector projected onto a 6-dimensional basis that represents the
+perfect fifth, the minor third and the major third, each as two-dimensional
+coordinates. The article uses it to detect harmonic change.
+
+*Where it is used.* `musicsim/extractors/acoustic.py`:
+`librosa.feature.tonnetz` on the harmonic component of the clip
+(`librosa.effects.harmonic`, this project's choice, as the module docstring
+says), pooled as mean and standard deviation; hence also
+`configs/extractors/acoustic.yaml`, `e08` and `siamese_desc`. The report does
+not mention tonnetz: the descriptor lists of sections 2.1 and 4.5 leave it out.
 
 ---
 
