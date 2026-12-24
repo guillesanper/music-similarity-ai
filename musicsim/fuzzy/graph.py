@@ -32,18 +32,38 @@ Decisions worth knowing:
   chosen neighbours in float64. The shared kNN primitive returns float32
   similarities, and a membership built from them would differ in the seventh
   digit from one computed again later from the embeddings.
+* Symmetrisation goes through :func:`musicsim.graphs.adjacency.to_csr` with a
+  t-conorm as the rule, so a missing direction counts as membership 0 and the
+  result is symmetric with values in ``[0, 1]``. ``to_csr`` rejects non-positive
+  weights on real edges; a row whose memberships underflow to 0 (the rows with
+  ``sigma = nan``) therefore makes :func:`symmetric_memberships` fail loudly
+  instead of silently dropping edges.
+* Alpha-cuts act on the *stored* entries of the sparse matrix: an absent pair
+  has membership 0 and is never an edge, not even at ``alpha = 0``. With the
+  support ``k`` and ``alpha -> 0`` the cut is therefore exactly the union of
+  the kNN edges.
 """
 
 from __future__ import annotations
 
 import numpy as np
+from scipy.sparse import csr_matrix, triu
 
 from musicsim.config import ConfigError
+from musicsim.fuzzy.operators import T_CONORMS, alpha_cut
+from musicsim.graphs.adjacency import to_csr
 from musicsim.graphs.base import Graph, GraphBuilder
 from musicsim.graphs.knn import top_k_by_cosine
 from musicsim.registry import register_graph_builder
 
-__all__ = ["FuzzyKnnGraphBuilder", "local_memberships"]
+__all__ = [
+    "FuzzyKnnGraphBuilder",
+    "alpha_cut_graph",
+    "dense_membership_block",
+    "edge_matching_alpha",
+    "local_memberships",
+    "symmetric_memberships",
+]
 
 #: ``sigma`` used for the memberships of rows where no positive ``sigma``
 #: reaches the target (see the module docstring). Distances lie in ``[0, 2]``,
@@ -162,3 +182,65 @@ class FuzzyKnnGraphBuilder(GraphBuilder):
 
         mu, _, _ = local_memberships(np.maximum(0.0, 1.0 - cos))
         return Graph(neighbors=neighbors, weights=mu, ids=np.asarray(ids))
+
+
+def symmetric_memberships(graph: Graph, conorm: str) -> csr_matrix:
+    """Symmetric ``(N, N)`` membership matrix: ``T*(mu_ij, mu_ji)`` for every edge.
+
+    ``conorm`` is a key of :data:`~musicsim.fuzzy.operators.T_CONORMS`. A pair
+    present in one direction only is combined with 0, so ``maximum`` gives the
+    directed value and the other two give a value at least as large.
+    """
+    if conorm not in T_CONORMS:
+        raise ValueError(f"conorm is {conorm!r}; expected one of {sorted(T_CONORMS)}")
+    return to_csr(graph, symmetrize=T_CONORMS[conorm], weights="weight")
+
+
+def _check_symmetric(memberships: csr_matrix) -> None:
+    if memberships.shape[0] != memberships.shape[1]:
+        raise ValueError(f"memberships must be square, got shape {memberships.shape}")
+    if (memberships != memberships.T).nnz:
+        raise ValueError("memberships must be symmetric; build them with symmetric_memberships")
+
+
+def alpha_cut_graph(memberships: csr_matrix, alpha: float) -> csr_matrix:
+    """Binary symmetric adjacency of the edges with membership ``>= alpha``."""
+    _check_symmetric(memberships)
+    keep = alpha_cut(memberships.data, alpha)  # validates alpha and the [0, 1] range
+    cut = memberships.copy()
+    cut.data = keep.astype(np.float64)
+    cut.eliminate_zeros()
+    return cut
+
+
+def edge_matching_alpha(memberships: csr_matrix, n_edges: int) -> float:
+    """Largest ``alpha`` whose cut has at least ``n_edges`` undirected edges.
+
+    It is the ``n_edges``-th largest membership among the undirected edges, so
+    the cut has exactly ``n_edges`` edges when there are no ties at that value
+    and more when there are.
+    """
+    _check_symmetric(memberships)
+    upper = np.sort(triu(memberships, k=1).data)[::-1]
+    if n_edges < 1 or n_edges > upper.size:
+        raise ValueError(
+            f"n_edges is {n_edges}; expected between 1 and the {upper.size} undirected edges"
+        )
+    return float(upper[n_edges - 1])
+
+
+def dense_membership_block(memberships: csr_matrix, rows: np.ndarray) -> np.ndarray:
+    """Dense ``(len(rows), N)`` float64 rows of the membership matrix.
+
+    Meant as the primary score of a lexicographic ranking, so the caller picks
+    the row blocks and memory stays bounded by ``len(rows) * N``.
+    """
+    rows = np.asarray(rows)
+    n = memberships.shape[0]
+    if rows.ndim != 1 or not np.issubdtype(rows.dtype, np.integer):
+        raise ValueError(
+            f"rows must be a 1-D integer array, got dtype {rows.dtype} shape {rows.shape}"
+        )
+    if rows.size and (rows.min() < 0 or rows.max() >= n):
+        raise ValueError(f"rows must lie in [0, {n}), got range [{rows.min()}, {rows.max()}]")
+    return memberships[rows].toarray()
