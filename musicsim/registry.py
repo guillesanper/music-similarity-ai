@@ -119,6 +119,7 @@ PLUGIN_MODULES: tuple[str, ...] = (
     "musicsim.datasets",
     "musicsim.extractors",
     "musicsim.graphs",
+    "musicsim.fuzzy",
     "musicsim.relevance",
     "musicsim.evaluation",
 )
