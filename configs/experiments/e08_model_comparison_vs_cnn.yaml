@@ -1,0 +1,90 @@
+# E08 (genre), second family - Does a siamese model beat the classifier built on
+# the same genre labels? Part of SQ5. Report: section 06_results.
+#
+# The same trained models as e08_model_comparison.yaml, with the same labels and
+# overrides, so the run reuses their checkpoints and feature caches. Scored on
+# family A: same-genre retrieval on fma_test.
+#
+# The family was declared on validation before any run on test. The best
+# siamese model is the metric-learning model with the highest mean validation
+# Recall@10 over seeds 0-2, siamese_emb (0.0613; see e08_model_comparison.yaml
+# for the four means). siamese_desc is the siamese head over the classical
+# descriptors. Both are compared against cnn, the genre classifier
+# (cross-entropy, embedding taken below the classifier), each seed against the
+# same seed. That gives 6 pairs, and Holm's correction runs over the 18 rows
+# together (6 pairs by 3 metrics, column p_holm_family), apart from the 45 rows
+# of the comparison against mert. More pairs in one family would mean less
+# power after Holm, hence only these two models.
+#
+# The two siamese models are heads over cached vectors (MERT, the descriptors)
+# and cnn reads log-mel spectrograms, so a difference mixes the training signal
+# with the input. siamese_mel and triplet_mel isolate the loss on the same input
+# as cnn; their deltas against mert are in e08_model_comparison.yaml.
+#
+# Training: every model here is trained ahead of the run by
+# e08_model_comparison.yaml's labels (README, "Model comparison"); this run only
+# reads the checkpoints.
+
+defaults:
+  - ../base.yaml
+  - ../datasets/fma_small.yaml
+  - ../extractors/mert.yaml
+
+experiment: e08_model_comparison_vs_cnn
+
+# No graph: retrieval finds its own near-duplicates, on the main representation.
+stages: [extract, embed, evaluate]
+
+# The final tables use 10 000 resamples (musicsim.evaluation.bootstrap).
+bootstrap:
+  n_resamples: 10000
+
+# mert is the main representation, only so that the near-duplicates of the
+# gallery are found on it as in e08_model_comparison.yaml; it is not compared
+# here. Labels and overrides as in that file, so the hashes are the same.
+representations:
+  - mert
+  - label: siamese_emb_s0
+    extractor: siamese_emb
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: siamese_emb_s1
+    extractor: siamese_emb
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: siamese_emb_s2
+    extractor: siamese_emb
+    overrides: {seed: 2, embedding.standardize: false}
+  - label: siamese_desc_s0
+    extractor: siamese_desc
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: siamese_desc_s1
+    extractor: siamese_desc
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: siamese_desc_s2
+    extractor: siamese_desc
+    overrides: {seed: 2, embedding.standardize: false}
+  - label: cnn_s0
+    extractor: cnn
+    overrides: {seed: 0, embedding.standardize: false}
+  - label: cnn_s1
+    extractor: cnn
+    overrides: {seed: 1, embedding.standardize: false}
+  - label: cnn_s2
+    extractor: cnn
+    overrides: {seed: 2, embedding.standardize: false}
+
+evaluation:
+  retrieval:
+    enabled: true
+    galleries: [fma_test]
+    queries: all
+    comparisons:
+      - reference: cnn_s0
+        candidates: [siamese_emb_s0, siamese_desc_s0]
+      - reference: cnn_s1
+        candidates: [siamese_emb_s1, siamese_desc_s1]
+      - reference: cnn_s2
+        candidates: [siamese_emb_s2, siamese_desc_s2]
+
+outputs:
+  metrics: [retrieval.csv, retrieval_per_genre.csv, per_query.csv, retrieval_deltas.csv]
+  figures: []

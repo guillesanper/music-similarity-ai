@@ -255,7 +255,7 @@ evaluation:
 | **e04** Human triplets | Do the representations agree with people's odd-one-out judgements on MagnaTagATune? | `metrics/triplets.csv` (share of the 860 similarity constraints satisfied, unweighted, vote-weighted and with margin ≥ 2, 95 % intervals clustered by triplet), `metrics/triplets_per_constraint.csv` (hit of every constraint), `metrics/triplets_deltas.csv` (paired differences, provisional Holm on the unweighted variant); `mert` (layer 6, chosen on FMA validation), `mfcc` and three `random` seeds |
 | **e06** Graph variants | Do the conclusions about representations survive a change of graph? | `metrics/variants_per_query.csv`, `metrics/variants_summary.csv` (P, R and nDCG at the configured ks, completed and isolated fractions) and `metrics/variants_deltas.csv` (each representation against `mfcc`, paired by artist, with the sign of each interval), figure `figures/sign_matrix_fma_test`; seven graph variants (kNN with k = 5, 10, 20 and 50, mutual kNN, an ε graph with the kNN-10 edge count, mutual proximity) over `mfcc`, its PCA reductions (16–64) and three `random` seeds on `fma_test`, with and without near-duplicates and with an artist filter; about 20 s of evaluation with the MFCC cache warm. Sensitivity analysis: read by sign, no p-values and in no significance family. Similarity by genre labels |
 | **e07** Robustness | Do a clip's neighbours change when its audio is degraded? | `metrics/robustness.csv` (Jaccard@10 against the neighbours of the unperturbed query, deltas of R@10, MAP and nDCG@10 with artist-clustered intervals, position of the original clip in the ranking) and `metrics/robustness_per_query.csv`; 14 conditions (identity, noise at 30, 20 and 10 dB, gain ±6 dB, pitch ±1 and ±2 semitones, tempo ×0.9 and ×1.1, crop to 15 and 10 s) on `mfcc` and `mfcc_pca32`, gallery of the original `fma_test` clips; about 5 s of evaluation with the MFCC cache warm. `identity` must give Jaccard@10 = 1 and deltas of 0. Sensitivity analysis: read by sign, in no significance family. Similarity by genre labels |
-| **e08** Model comparison | Do models trained for genre retrieval beat the untrained representations on `fma_test`, and which training does best? | `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test`, and `retrieval_deltas.csv` (every trained model and seed against `mert`, 15 pairs, Holm over the 45 rows); seeds 0–2 of `siamese_emb`, `siamese_desc`, `siamese_mel`, `triplet_mel` and `cnn` against `mert` (main), `mfcc`, `acoustic` and three `random` seeds ([Model comparison](#model-comparison)) |
+| **e08** Model comparison | Do models trained for genre retrieval beat the untrained representations on `fma_test`, and which training does best? | `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test`, and `retrieval_deltas.csv` (every trained model and seed against `mert`, 15 pairs, Holm over the 45 rows; `e08_model_comparison_vs_cnn.yaml` adds `siamese_emb` and `siamese_desc` against `cnn`, 6 pairs, Holm over 18 rows); seeds 0–2 of `siamese_emb`, `siamese_desc`, `siamese_mel`, `triplet_mel` and `cnn` against `mert` (main), `mfcc`, `acoustic` and three `random` seeds ([Model comparison](#model-comparison)) |
 | **e12** Genre vs. human judgements | Does a head trained for genre retrieval (`siamese_emb`, FMA) also agree with human similarity, or must it learn from the human judgements (`human_siamese`, MagnaTagATune)? | Two runs over the same representations: `e12_genre_vs_human_mtt.yaml` writes e04's three `triplets*.csv` files (family B, out-of-fold vectors for `human_siamese`, 15 paired differences with Holm, 10 000 resamples), and `e12_genre_vs_human_fma.yaml` writes `metrics/per_query.csv`, `retrieval.csv` and `retrieval_per_genre.csv` on `fma_test` (family A, `human_siamese` as its final model) and `retrieval_deltas.csv` (the same 15 pairs against `mert` and against `siamese_emb` of the same seed, Holm over the 45 rows). Representations: `mert`, `mfcc`, and seeds 0–2 of `random`, `siamese_emb`, `human_siamese` (MLP head) and `human_siamese` with `extractor.hidden: []` (linear map) |
 
 e12 trains `human_siamese` the first time it runs, in the same process as the
@@ -536,14 +536,19 @@ chosen on Recall@10 over `fma_validation` with seed 42, which no run evaluates,
 and seeds 0, 1 and 2 are then trained at the winning point. Nothing is selected
 on test, and no evaluated seed is the one that won the grid. The two heads were
 selected this way when they were added, over margin {0.25, 0.5, 1.0} × lr
-{1e-3, 1e-4} (see their configuration files). The spectrogram models are
-selected before e08 runs, over a 2 × 2 grid each:
+{1e-3, 1e-4} (see their configuration files). The spectrogram models were
+selected the same way, on a GPU, over a 2 × 2 grid each. The validation Recall@10
+of every grid point is in each model's configuration file:
 
-| Model | Grid |
-|---|---|
-| `siamese_mel` | margin {0.25, 0.5} × lr {1e-3, 1e-4} |
-| `triplet_mel` | margin {0.1, 0.2} × lr {1e-3, 1e-4} |
-| `cnn` | weight decay {1e-4, 1e-3} × lr {1e-3, 1e-4} |
+| Model | Grid | Chosen | Validation R@10 of the grid |
+|---|---|---|---|
+| `siamese_mel` | margin {0.25, 0.5} × lr {1e-3, 1e-4} | margin 0.5, lr 1e-4 | 0.0505–0.0576 |
+| `triplet_mel` | margin {0.1, 0.2} × lr {1e-3, 1e-4} | margin 0.1, lr 1e-4 | 0.0551–0.0590 |
+| `cnn` | weight decay {1e-4, 1e-3} × lr {1e-3, 1e-4} | weight decay 1e-4, lr 1e-4 | 0.0557–0.0568 |
+
+Every grid point stopped early, by epoch 60 of 100. Two `siamese_mel`
+points with lr 1e-3 collapsed on validation (effective rank 5.9 and 9.1, below
+the threshold of 10); the chosen points did not.
 
 The grids are not the same size: six points for the heads, four for each
 spectrogram model. This is a declared deviation from an equal tuning budget,
@@ -578,9 +583,35 @@ trained the same way as in e12, by its label, and then e08 runs:
 musicsim train configs/experiments/e08_model_comparison.yaml siamese_mel_s1 \
     -o runtime.training_device=cuda
 musicsim run configs/experiments/e08_model_comparison.yaml
+musicsim run configs/experiments/e08_model_comparison_vs_cnn.yaml
 ```
 
-The results are pending.
+Seeds 0–2 at the chosen points, on an RTX 2070, up to three trainings at a
+time. Validation Recall@10 is `best_recall_at_10`; no seed collapsed, and every
+one stopped early:
+
+| Model | Validation R@10, mean over seeds 0–2 (range) | Time per seed |
+|---|---|---|
+| `siamese_emb` | 0.0613 (0.0612–0.0613) | about 1 minute |
+| `triplet_mel` | 0.0586 (0.0574–0.0597) | 25–44 minutes |
+| `siamese_mel` | 0.0572 (0.0568–0.0575) | 23–40 minutes |
+| `cnn` | 0.0564 (0.0560–0.0567) | 18–23 minutes |
+| `siamese_desc` | 0.0476 (0.0473–0.0480) | 75–81 minutes, almost all of it extracting the `acoustic` input on 4 CPU workers |
+
+The `acoustic` input is extracted once per seed because the seed enters every
+feature cache key (`musicsim.embeddings`), even for an extractor that does not
+use it.
+
+The best siamese model was declared on these validation figures, before any
+run on test: the metric-learning model with the highest mean, `siamese_emb`
+(`cnn` is the classifier and not a candidate). A second family of paired
+differences, in `configs/experiments/e08_model_comparison_vs_cnn.yaml`, compares
+it and `siamese_desc` against `cnn`, each seed against the same seed: 6 pairs,
+Holm over their 18 rows. Both siamese models are heads over cached vectors and
+`cnn` reads spectrograms, so that comparison mixes the training signal with the
+input; `siamese_mel` and `triplet_mel` share `cnn`'s input.
+
+The results on test are pending.
 
 
 #### The MERT cache is not distributed
@@ -645,7 +676,7 @@ acceptance criterion and adds its draft of the corresponding report section.
 | **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | **done** — download and index of the 25 863 clips, the 860 constraints reproducing Wolff et al. 2012 exactly, agreement evaluator and e04 with `mert`, `mfcc` and `random`; results in [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune). Tag-based relevance on MTT is still pending |
 | **S2 Graphs** | Classical classification and probing | pending |
 | **S3 Siamese** | Siamese head over MERT trained on genre (`siamese_emb`) and on MagnaTagATune's human judgements (`human_siamese`, out of fold), e12 in both families, overfitting gap and validation curves | **done** — results in [Genre vs. human judgements](#genre-vs-human-judgements) |
-| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn` and the e08 configuration ([Model comparison](#model-comparison)). Missing: the validation grid of the spectrogram models (seed 42) and their trainings for seeds 0–2 at the winning point, on a GPU (`musicsim train … -o runtime.training_device=cuda`) |
+| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn`, the e08 configuration, the validation grids of the spectrogram models (seed 42) and seeds 0–2 of the five trained models, on a GPU ([Model comparison](#model-comparison)). Missing: the e08 runs on test |
 | **S4 Comparison** | Paired model comparison, export, final writing | pending |
 | **S5 Extension** | Graph neural network for link prediction | deferred until S4 is reproducible |
 

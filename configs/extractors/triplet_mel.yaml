@@ -37,12 +37,15 @@ extractor:
     # Triplet margin on the cosine distance (in [0, 2]). FaceNet's 0.2 is on the
     # squared Euclidean distance of unit vectors, twice the cosine distance, so
     # the same margin here is 0.1.
+    # Margin and learning rate were chosen on validation Recall@10 (seed 42,
+    # weight decay 1e-4, on a GPU) over margin {0.1, 0.2} x lr {1e-3, 1e-4}:
+    #   margin 0.1, lr 1e-3: 0.0551
+    #   margin 0.1, lr 1e-4: 0.0590, best here
+    #   margin 0.2, lr 1e-3: 0.0562
+    #   margin 0.2, lr 1e-4: 0.0563
+    # The four stopped early, between epochs 28 and 60, none collapsed.
     margin: 0.1
-    # Starting values, the same for the three spectrogram models. The
-    # margin and learning rate are to be chosen on validation Recall@10 with
-    # seed 42 over a 2 x 2 grid, before e08 trains seeds 0-2 at the winning
-    # point (configs/experiments/e08_model_comparison.yaml).
-    lr: 1.0e-3                 # Adam
+    lr: 1.0e-4                 # Adam
     weight_decay: 1.0e-4       # Adam's L2 penalty
     # PxK batches: 8 genres x 8 clips, each genre block by at least two
     # artists. FMA small has exactly 8 genres, so every batch holds all of them.

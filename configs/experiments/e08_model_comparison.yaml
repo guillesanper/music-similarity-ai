@@ -21,13 +21,14 @@
 # 2 are then trained at the winning point. Nothing is selected on test, and no
 # evaluated seed is the one that won the grid. siamese_emb and siamese_desc
 # keep the margin and learning rate chosen that way over margin
-# {0.25, 0.5, 1.0} x lr {1e-3, 1e-4} (see their configs). For the three
-# spectrogram models the values in configs/extractors/{siamese_mel,
-# triplet_mel,cnn}.yaml are provisional; they are chosen over a 2 x 2 grid and
-# written into those configs before this run:
-#   siamese_mel  margin {0.25, 0.5} x lr {1e-3, 1e-4}
-#   triplet_mel  margin {0.1, 0.2}  x lr {1e-3, 1e-4}
-#   cnn          weight_decay {1e-4, 1e-3} x lr {1e-3, 1e-4}  (cnn has no margin)
+# {0.25, 0.5, 1.0} x lr {1e-3, 1e-4} (see their configs). The three
+# spectrogram models were chosen over a 2 x 2 grid each, on a GPU, and the
+# winners are in configs/extractors/{siamese_mel,triplet_mel,cnn}.yaml with the
+# Recall@10 of every grid point:
+#   siamese_mel  margin {0.25, 0.5} x lr {1e-3, 1e-4}: margin 0.5, lr 1e-4
+#   triplet_mel  margin {0.1, 0.2}  x lr {1e-3, 1e-4}: margin 0.1, lr 1e-4
+#   cnn          weight_decay {1e-4, 1e-3} x lr {1e-3, 1e-4}: weight decay 1e-4,
+#                lr 1e-4  (cnn has no margin)
 # The contrastive margins are the ones the heads' grid chose for siamese_emb
 # (0.25) and siamese_desc (0.5). For triplet_mel, 0.1 is FaceNet's 0.2
 # (Schroff et al. 2015, on squared Euclidean distance between unit vectors,
@@ -47,6 +48,14 @@
 # (15 pairs), with Holm's correction over the 45 rows together (15 pairs by 3
 # metrics, column p_holm_family). mfcc and acoustic, untrained like mert, and the
 # random control are not candidates and stay out of the family.
+#
+# Best siamese model, declared on validation before any run on test: the
+# metric-learning model (siamese_emb, siamese_desc, siamese_mel, triplet_mel;
+# cnn is the classifier) with the highest mean validation Recall@10 over seeds
+# 0-2. Means: siamese_emb 0.0613, triplet_mel 0.0586, siamese_mel 0.0572,
+# siamese_desc 0.0476 (cnn 0.0564). The best is siamese_emb. A second family,
+# siamese_emb and siamese_desc against cnn (siamese against classification
+# training), is scored by e08_model_comparison_vs_cnn.yaml.
 #
 # Training: a trained representation without a checkpoint is trained by this
 # run itself, in the same process as the MERT extraction (MERT switches

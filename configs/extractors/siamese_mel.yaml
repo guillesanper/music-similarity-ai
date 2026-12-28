@@ -36,12 +36,15 @@ extractor:
   training:
     # Contrastive loss on the cosine distance (in [0, 2]): negatives are pushed
     # apart only while closer than the margin. 0.5 is the margin of siamese_desc.
+    # Margin and learning rate were chosen on validation Recall@10 (seed 42,
+    # weight decay 1e-4, on a GPU) over margin {0.25, 0.5} x lr {1e-3, 1e-4}:
+    #   margin 0.25, lr 1e-3: 0.0505 (collapsed: effective rank 5.9)
+    #   margin 0.25, lr 1e-4: 0.0575
+    #   margin 0.5,  lr 1e-3: 0.0530 (collapsed: effective rank 9.1)
+    #   margin 0.5,  lr 1e-4: 0.0576, best here, practically tied with 0.25
+    # The four stopped early, between epochs 32 and 52.
     margin: 0.5
-    # Starting values, the same for the three spectrogram models. The
-    # margin and learning rate are to be chosen on validation Recall@10 with
-    # seed 42 over a 2 x 2 grid, before e08 trains seeds 0-2 at the winning
-    # point (configs/experiments/e08_model_comparison.yaml).
-    lr: 1.0e-3                 # Adam
+    lr: 1.0e-4                 # Adam
     weight_decay: 1.0e-4       # Adam's L2 penalty
     # PxK batches: 8 genres x 8 clips, each genre block by at least two
     # artists. FMA small has exactly 8 genres, so every batch holds all of them.

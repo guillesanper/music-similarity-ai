@@ -35,11 +35,14 @@ extractor:
   dim: 128                     # the backbone's output, the embedding of all three models
 
   training:
-    # Starting values, the same for the three spectrogram models. The
-    # weight decay and learning rate are to be chosen on validation Recall@10 with
-    # seed 42 over a 2 x 2 grid, before e08 trains seeds 0-2 at the winning
-    # point (configs/experiments/e08_model_comparison.yaml).
-    lr: 1.0e-3                 # Adam
+    # Weight decay and learning rate were chosen on validation Recall@10 (seed
+    # 42, on a GPU) over weight decay {1e-4, 1e-3} x lr {1e-3, 1e-4}:
+    #   weight decay 1e-4, lr 1e-3: 0.0560
+    #   weight decay 1e-4, lr 1e-4: 0.0568, best here
+    #   weight decay 1e-3, lr 1e-3: 0.0557
+    #   weight decay 1e-3, lr 1e-4: 0.0562
+    # The four stopped early, between epochs 27 and 55, none collapsed.
+    lr: 1.0e-4                 # Adam
     weight_decay: 1.0e-4       # Adam's L2 penalty
     # PxK batches: 8 genres x 8 clips, each genre block by at least two
     # artists. FMA small has exactly 8 genres, so every batch holds all of them.
