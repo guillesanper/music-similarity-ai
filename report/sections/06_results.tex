@@ -33,16 +33,15 @@ protocol.}
 \subsection{Genre or human judgements?}
 \label{sec:results-genre-vs-human}
 
-% Every number below comes from three runs at commit 835d54a, clean tree:
+% Every number below comes from three runs at commit 93fea77, clean tree:
 % e12 on MagnaTagATune (configs/experiments/e12_genre_vs_human_mtt.yaml), run
-% 20261128-120731_1a12a2b1; e12 on fma_test
-% (configs/experiments/e12_genre_vs_human_fma.yaml), run 20261128-120759_76c1a8bf;
-% and the overfitting analysis of the first (python -m
-% musicsim.evaluation.overfitting), run 20261128-121118_84a228e6. The family A
-% differences are musicsim.evaluation.deltas.paired_deltas applied to that FMA
-% run's metrics/per_query.csv (fma_test, dedup, queries all, 10 000 resamples,
-% seed 42), one call per seed and reference, with Holm's correction over the 45
-% rows together; the runner does not write them yet.
+% 20261228-193457_2dc6dd6a; e12 on fma_test
+% (configs/experiments/e12_genre_vs_human_fma.yaml), run 20261228-193457_4b045ef3;
+% and the overfitting analysis of the first (musicsim.evaluation.overfitting),
+% run 20261228-193650_f0cb32da. Each was run twice with identical metrics. The
+% family A differences are that FMA run's metrics/retrieval_deltas.csv
+% (fma_test, dedup, queries all; Holm in p_holm_family). human_siamese was
+% trained on the CPU, siamese_emb on the GPU (the checkpoints of e08).
 
 \textbf{Circularity.} The two families are kept apart, as in Section
 \ref{sec:results-proxy}, and here the separation is more than a precaution:
@@ -52,16 +51,13 @@ labels. Symmetrically, \texttt{human\_siamese} is trained on the
 MagnaTagATune constraints and family~B scores it on them, although only out of
 fold, on constraints its model never saw.
 
-\textbf{Provisional.} The \texttt{human\_siamese} figures in this section (both
-families and the overfitting table) come from folds that kept connected
-components of clips together, but not songs: 19.6 to 19.8\,\% of the test
-clips shared a song with the training side of their fold, and about 48\,\% of
-the constraints had such a clip. The folds now group by song as well
-(Section~\ref{sec:human-training-protocol}: 210 components, 85 to 87
-constraints per fold), which changes the checkpoint of \texttt{human\_siamese}; these figures
-are pending a rerun. Artists are not grouped: all 993 constrained clips would
-form a single component. With songs grouped, 93.7 to 95.2\,\% of the test clips
-still share an artist with training, and every constraint has such a clip.
+\textbf{What the folds separate.} The folds keep connected components of clips
+and whole songs together (Section~\ref{sec:human-training-protocol}), so no
+test clip shares a song with the training side of its fold. Artists are not
+grouped: all 993 constrained clips would form a single component. 93.7 to
+95.2\,\% of the test clips still share an artist with training, and every
+constraint has such a clip, so the out-of-fold figures of
+\texttt{human\_siamese} may still be optimistic for unseen artists.
 
 The question is the supervisor's: does a head trained to retrieve genres also
 agree with human similarity, or does it have to learn from human judgements?
@@ -71,14 +67,13 @@ Both heads read the same input, MERT's layer 6, through the same architecture
 \paragraph{Family B: perceived similarity (out of fold).} Table
 \ref{tab:genre-human-family-b} gives the share of the 860 constraints each
 representation satisfies; \texttt{human\_siamese} is scored on its
-out-of-fold vectors. The MLP head trained on human judgements satisfies 0.719
-to 0.728 of the constraints over the three seeds, the highest figure of any
-representation in this report and inside the 69.5 to 75.6\,\% that the metrics
-learned on these constraints reach under cross-validation \cite{Wolff2012}. The
-linear map lands between 0.684 and 0.705, two seeds inside that range and one
-just below it. The genre head does not move away from its input:
-\texttt{siamese\_emb} satisfies 0.676 to 0.686, against 0.679 for
-\texttt{mert}.
+out-of-fold vectors. The MLP head trained on human judgements satisfies 0.702
+to 0.721 of the constraints over the three seeds, the highest figure for every
+seed and inside the 69.5 to 75.6\,\% that the metrics learned on these
+constraints reach under cross-validation \cite{Wolff2012}. The linear map lands
+between 0.691 and 0.709, two seeds inside that range and one just below it. The
+genre head stays close to its input: \texttt{siamese\_emb} satisfies 0.666 to
+0.691, against 0.679 for \texttt{mert}.
 
 \begin{table}[t]
   \centering
@@ -100,16 +95,16 @@ just below it. The genre head does not move away from its input:
     \texttt{random}, seed 1 & 0.463 [0.425, 0.501] & 0.462 [0.393, 0.530] & 0.461 [0.418, 0.506] \\
     \texttt{random}, seed 2 & 0.514 [0.477, 0.551] & 0.521 [0.449, 0.591] & 0.506 [0.464, 0.549] \\
     \midrule
-    \texttt{siamese\_emb}, seed 0 & 0.676 [0.641, 0.709] & 0.708 [0.647, 0.766] & 0.709 [0.670, 0.747] \\
-    \texttt{siamese\_emb}, seed 1 & 0.686 [0.652, 0.719] & 0.727 [0.671, 0.780] & 0.718 [0.679, 0.756] \\
-    \texttt{siamese\_emb}, seed 2 & 0.676 [0.641, 0.708] & 0.729 [0.673, 0.782] & 0.709 [0.671, 0.746] \\
+    \texttt{siamese\_emb}, seed 0 & 0.691 [0.657, 0.723] & 0.750 [0.695, 0.800] & 0.724 [0.687, 0.762] \\
+    \texttt{siamese\_emb}, seed 1 & 0.685 [0.651, 0.718] & 0.712 [0.653, 0.767] & 0.709 [0.670, 0.747] \\
+    \texttt{siamese\_emb}, seed 2 & 0.666 [0.631, 0.701] & 0.708 [0.647, 0.765] & 0.696 [0.657, 0.735] \\
     \midrule
-    Human, MLP, seed 0 & 0.719 [0.684, 0.752] & 0.835 [0.791, 0.874] & 0.768 [0.729, 0.806] \\
-    Human, MLP, seed 1 & 0.728 [0.692, 0.761] & 0.824 [0.778, 0.864] & 0.763 [0.726, 0.800] \\
-    Human, MLP, seed 2 & 0.727 [0.694, 0.758] & 0.817 [0.773, 0.858] & 0.769 [0.732, 0.805] \\
-    Human, linear, seed 0 & 0.705 [0.670, 0.739] & 0.764 [0.709, 0.815] & 0.740 [0.702, 0.777] \\
-    Human, linear, seed 1 & 0.697 [0.663, 0.730] & 0.763 [0.699, 0.821] & 0.731 [0.692, 0.767] \\
-    Human, linear, seed 2 & 0.684 [0.649, 0.717] & 0.754 [0.697, 0.807] & 0.726 [0.688, 0.763] \\
+    Human, MLP, seed 0 & 0.714 [0.681, 0.745] & 0.821 [0.775, 0.862] & 0.755 [0.720, 0.790] \\
+    Human, MLP, seed 1 & 0.702 [0.667, 0.736] & 0.818 [0.772, 0.860] & 0.745 [0.706, 0.782] \\
+    Human, MLP, seed 2 & 0.721 [0.686, 0.754] & 0.810 [0.763, 0.853] & 0.754 [0.716, 0.792] \\
+    Human, linear, seed 0 & 0.709 [0.675, 0.743] & 0.802 [0.748, 0.849] & 0.738 [0.701, 0.775] \\
+    Human, linear, seed 1 & 0.691 [0.656, 0.724] & 0.788 [0.736, 0.835] & 0.729 [0.692, 0.767] \\
+    Human, linear, seed 2 & 0.702 [0.668, 0.735] & 0.796 [0.744, 0.842] & 0.743 [0.705, 0.781] \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -132,55 +127,57 @@ just below it. The genre head does not move away from its input:
     \cmidrule(lr){3-5}\cmidrule(l){6-7}
     Pair & Seed & $\Delta$ [95\,\% CI] & $p$ & $p_{\text{Holm}}$ & $\Delta$ [95\,\% CI] & $p$ \\
     \midrule
-    Human MLP $-$ \texttt{mert} & 0 & $+0.040$ [$0.006$, $0.074$] & 0.025 & 0.302 & $+0.063$ [$0.007$, $0.122$] & 0.026 \\
-                                & 1 & $+0.049$ [$0.013$, $0.085$] & 0.008 & 0.117 & $+0.052$ [$-0.003$, $0.111$] & 0.061 \\
-                                & 2 & $+0.048$ [$0.013$, $0.083$] & 0.010 & 0.137 & $+0.046$ [$-0.013$, $0.107$] & 0.131 \\
+    Human MLP $-$ \texttt{mert} & 0 & $+0.035$ [$0.002$, $0.067$] & 0.035 & 0.460 & $+0.050$ [$0.0005$, $0.104$] & 0.048 \\
+                                & 1 & $+0.023$ [$-0.011$, $0.058$] & 0.190 & 1.000 & $+0.047$ [$-0.001$, $0.096$] & 0.057 \\
+                                & 2 & $+0.042$ [$0.009$, $0.075$] & 0.015 & 0.216 & $+0.039$ [$-0.014$, $0.090$] & 0.147 \\
     \midrule
-    Genre $-$ \texttt{mert}     & 0 & $-0.003$ [$-0.046$, $0.041$] & 0.903 & 1.000 & $-0.064$ [$-0.131$, $0.003$] & 0.059 \\
-                                & 1 & $+0.007$ [$-0.035$, $0.049$] & 0.748 & 1.000 & $-0.045$ [$-0.112$, $0.021$] & 0.188 \\
-                                & 2 & $-0.003$ [$-0.046$, $0.039$] & 0.906 & 1.000 & $-0.042$ [$-0.114$, $0.029$] & 0.248 \\
+    Genre $-$ \texttt{mert} & 0 & $+0.012$ [$-0.032$, $0.056$] & 0.616 & 1.000 & $-0.021$ [$-0.095$, $0.050$] & 0.567 \\
+                            & 1 & $+0.006$ [$-0.038$, $0.049$] & 0.797 & 1.000 & $-0.060$ [$-0.136$, $0.015$] & 0.119 \\
+                            & 2 & $-0.013$ [$-0.057$, $0.031$] & 0.584 & 1.000 & $-0.064$ [$-0.138$, $0.008$] & 0.078 \\
     \midrule
-    Human MLP $-$ genre         & 0 & $+0.043$ [$0.002$, $0.083$] & 0.043 & 0.471 & $+0.127$ [$0.064$, $0.193$] & 0.0002 \\
-                                & 1 & $+0.042$ [$0.001$, $0.082$] & 0.049 & 0.488 & $+0.097$ [$0.037$, $0.157$] & 0.002 \\
-                                & 2 & $+0.051$ [$0.012$, $0.090$] & 0.014 & 0.179 & $+0.088$ [$0.028$, $0.150$] & 0.003 \\
+    Human MLP $-$ genre & 0 & $+0.023$ [$-0.017$, $0.062$] & 0.263 & 1.000 & $+0.071$ [$0.004$, $0.137$] & 0.040 \\
+                        & 1 & $+0.017$ [$-0.024$, $0.057$] & 0.429 & 1.000 & $+0.107$ [$0.040$, $0.173$] & 0.002 \\
+                        & 2 & $+0.055$ [$0.012$, $0.097$] & 0.013 & 0.195 & $+0.102$ [$0.041$, $0.167$] & 0.001 \\
     \midrule
-    Human linear $-$ \texttt{mert} & 0 & $+0.026$ [$-0.007$, $0.057$] & 0.125 & 1.000 & $-0.008$ [$-0.063$, $0.044$] & 0.782 \\
-                                   & 1 & $+0.017$ [$-0.017$, $0.052$] & 0.322 & 1.000 & $-0.009$ [$-0.072$, $0.051$] & 0.783 \\
-                                   & 2 & $+0.005$ [$-0.028$, $0.037$] & 0.811 & 1.000 & $-0.017$ [$-0.079$, $0.040$] & 0.576 \\
+    Human linear $-$ \texttt{mert} & 0 & $+0.030$ [$-0.002$, $0.063$] & 0.077 & 0.919 & $+0.031$ [$-0.013$, $0.076$] & 0.169 \\
+                                   & 1 & $+0.012$ [$-0.019$, $0.041$] & 0.486 & 1.000 & $+0.017$ [$-0.025$, $0.061$] & 0.455 \\
+                                   & 2 & $+0.023$ [$-0.009$, $0.057$] & 0.182 & 1.000 & $+0.025$ [$-0.038$, $0.089$] & 0.447 \\
     \midrule
-    Human linear $-$ genre      & 0 & $+0.029$ [$-0.013$, $0.071$] & 0.190 & 1.000 & $+0.056$ [$-0.011$, $0.124$] & 0.104 \\
-                                & 1 & $+0.010$ [$-0.029$, $0.051$] & 0.635 & 1.000 & $+0.036$ [$-0.029$, $0.100$] & 0.284 \\
-                                & 2 & $+0.008$ [$-0.037$, $0.052$] & 0.760 & 1.000 & $+0.025$ [$-0.041$, $0.094$] & 0.481 \\
+    Human linear $-$ genre & 0 & $+0.019$ [$-0.021$, $0.058$] & 0.388 & 1.000 & $+0.052$ [$-0.009$, $0.114$] & 0.094 \\
+                           & 1 & $+0.006$ [$-0.038$, $0.048$] & 0.832 & 1.000 & $+0.077$ [$0.012$, $0.142$] & 0.021 \\
+                           & 2 & $+0.036$ [$-0.006$, $0.077$] & 0.102 & 1.000 & $+0.089$ [$0.026$, $0.155$] & 0.006 \\
     \bottomrule
   \end{tabular}}
 \end{table}
 
 The paired differences (Table \ref{tab:genre-human-family-b-deltas}) put that
 lead in proportion. The MLP head trained on human judgements is ahead of
-\texttt{mert} by $+0.040$ to $+0.049$, and ahead of the genre head by
-$+0.042$ to $+0.051$. All six intervals exclude zero before correction, and
-the three seeds agree, but none of the fifteen declared differences survives
-Holm's correction: the smallest corrected $p$ is 0.117. The effect has the
-size of the power stated before the result (about $\pm 4$ points on a paired
-difference, Section \ref{sec:triplet-protocol}), and 860 constraints cannot
-certify it. The vote-weighted variant, uncorrected, points the same way and
-more strongly against the genre head ($+0.088$ to $+0.127$, $p \leq 0.003$):
-the human head gets right more of the constraints people agreed on, while the
-genre head loses some of them relative to its own input ($-0.042$ to $-0.064$
-against \texttt{mert}, not significant). The linear map is ahead of
-\texttt{mert} by $+0.005$ to $+0.026$, and none of its intervals excludes zero.
+\texttt{mert} by $+0.023$ to $+0.042$, and ahead of the genre head by
+$+0.017$ to $+0.055$. The sign is the same for the three seeds, but the size is
+not: before correction, three of the six intervals exclude zero (seeds 0 and 2
+against \texttt{mert}, seed 2 against the genre head). None of the fifteen
+declared differences survives Holm's correction: the smallest corrected $p$ is
+0.195. The effect has about the size of the power stated before the result (about
+$\pm 4$ points on a paired difference, Section \ref{sec:triplet-protocol}), and
+860 constraints cannot certify it. The vote-weighted variant, uncorrected,
+points the same way and more strongly against the genre head ($+0.071$ to
+$+0.107$, $p \leq 0.040$): the human head gets right more of the constraints
+people agreed on, while the genre head loses some of them relative to its own
+input ($-0.021$ to $-0.064$ against \texttt{mert}, not significant). The linear
+map is ahead of \texttt{mert} by $+0.012$ to $+0.030$, and none of its
+unweighted intervals excludes zero.
 
 \paragraph{Overfitting.} Table \ref{tab:genre-human-overfitting} and Figure
 \ref{fig:validation-curves} answer the supervisor's warning. Both variants
-memorise their training constraints: they satisfy about 97\,\% of them, and
-about 72 and 70\,\% out of fold, a gap of 25 to 27 points on average that
-varies widely between folds, from 6 to 35 points for the MLP head and from 9
+memorise their training constraints: they satisfy about 94\,\% of them, and
+about 71 and 70\,\% out of fold, a gap of 23 to 24 points on average that
+varies widely between folds, from 4 to 39 points for the MLP head and from 5
 to 40 for the linear map. The curves show where the gap comes from. The
 agreement on the training constraints climbs to nearly 1 within a few epochs,
 while the agreement on the inner validation fold is already at its level after
 the first epoch and does not improve afterwards, so early stopping keeps an
 early epoch in most folds. The inner fold is also an optimistic guide: the
-point that wins on it scores 5 to 6 points less on the outer test fold on
+point that wins on it scores about 5 points less on the outer test fold on
 average, the price of choosing among twelve points on about 86 constraints.
 
 \begin{table}[t]
@@ -200,8 +197,8 @@ average, the price of choosing among twelve points on about 86 constraints.
     \toprule
     Variant & Parameters & Training & Inner fold & Out of fold & Gap & Optimism \\
     \midrule
-    MLP head   & 459\,904 & 0.977 [0.910, 1.000] & 0.771 [0.644, 0.862] & 0.724 [0.635, 0.849] & 0.253 [0.061, 0.347] & 0.047 [$-0.205$, 0.223] \\
-    Linear map &  98\,432 & 0.968 [0.818, 1.000] & 0.756 [0.609, 0.816] & 0.695 [0.593, 0.814] & 0.273 [0.094, 0.397] & 0.061 [$-0.158$, 0.189] \\
+    MLP head   & 459\,904 & 0.938 [0.792, 1.000] & 0.764 [0.698, 0.826] & 0.712 [0.605, 0.826] & 0.225 [0.036, 0.392] & 0.052 [$-0.070$, 0.179] \\
+    Linear map &  98\,432 & 0.939 [0.722, 1.000] & 0.747 [0.674, 0.826] & 0.701 [0.605, 0.779] & 0.238 [0.052, 0.395] & 0.046 [$-0.105$, 0.198] \\
     \bottomrule
   \end{tabular}}
 \end{table}
@@ -217,12 +214,12 @@ average, the price of choosing among twelve points on about 86 constraints.
 
 Is the linear map enough, as the supervisor asked? It is not enough to avoid
 overfitting: with a fifth of the parameters it memorises its training
-constraints just as well, and its gap is, if anything, wider. Out of fold it
-is about 3 points below the MLP head (0.695 against 0.724, averaged over
-folds), and it never establishes a difference from \texttt{mert}. Three points
-are within the $\pm 4$ this corpus can resolve, so the data do not show that
-the MLP head is better either. On this evidence the smaller model buys no
-robustness, and the larger one buys no more than this evaluation can measure.
+constraints just as well, and its gap is no narrower. Out of fold it is about
+1 point below the MLP head (0.701 against 0.712, averaged over folds), and it
+never establishes a difference from \texttt{mert}. One point is well within the
+$\pm 4$ this corpus can resolve, so the data do not show that the MLP head is
+better either. On this evidence the smaller model buys no robustness, and the
+larger one buys no more than this evaluation can measure.
 
 \paragraph{Family A: similarity by genre labels (FMA test).} Table
 \ref{tab:genre-human-family-a} scores the same representations on
@@ -250,16 +247,16 @@ circular.
     \texttt{random}, seed 1 & 0.013 [0.012, 0.014] & 0.131 [0.130, 0.132] & 0.130 [0.120, 0.142] \\
     \texttt{random}, seed 2 & 0.013 [0.012, 0.014] & 0.132 [0.131, 0.133] & 0.123 [0.114, 0.132] \\
     \midrule
-    \texttt{siamese\_emb}, seed 0 & 0.058 [0.051, 0.065] & 0.451 [0.387, 0.527] & 0.590 [0.522, 0.656] \\
-    \texttt{siamese\_emb}, seed 1 & 0.059 [0.052, 0.065] & 0.442 [0.383, 0.512] & 0.602 [0.532, 0.665] \\
-    \texttt{siamese\_emb}, seed 2 & 0.057 [0.051, 0.064] & 0.436 [0.375, 0.513] & 0.588 [0.522, 0.653] \\
+    \texttt{siamese\_emb}, seed 0 & 0.058 [0.051, 0.065] & 0.445 [0.385, 0.516] & 0.592 [0.522, 0.657] \\
+    \texttt{siamese\_emb}, seed 1 & 0.058 [0.051, 0.065] & 0.439 [0.378, 0.512] & 0.595 [0.523, 0.663] \\
+    \texttt{siamese\_emb}, seed 2 & 0.057 [0.050, 0.064] & 0.434 [0.371, 0.516] & 0.575 [0.510, 0.644] \\
     \midrule
-    Human, MLP, seed 0 & 0.049 [0.041, 0.055] & 0.296 [0.263, 0.323] & 0.502 [0.431, 0.560] \\
-    Human, MLP, seed 1 & 0.043 [0.037, 0.048] & 0.265 [0.239, 0.287] & 0.454 [0.394, 0.509] \\
-    Human, MLP, seed 2 & 0.043 [0.036, 0.048] & 0.251 [0.223, 0.273] & 0.444 [0.381, 0.499] \\
-    Human, linear, seed 0 & 0.050 [0.043, 0.057] & 0.303 [0.261, 0.340] & 0.529 [0.454, 0.590] \\
-    Human, linear, seed 1 & 0.048 [0.041, 0.054] & 0.284 [0.247, 0.321] & 0.504 [0.435, 0.560] \\
-    Human, linear, seed 2 & 0.051 [0.044, 0.058] & 0.305 [0.265, 0.339] & 0.534 [0.464, 0.597] \\
+    Human, MLP, seed 0 & 0.038 [0.033, 0.042] & 0.243 [0.223, 0.262] & 0.393 [0.342, 0.438] \\
+    Human, MLP, seed 1 & 0.047 [0.040, 0.054] & 0.288 [0.251, 0.317] & 0.493 [0.419, 0.556] \\
+    Human, MLP, seed 2 & 0.036 [0.031, 0.041] & 0.226 [0.207, 0.245] & 0.377 [0.326, 0.425] \\
+    Human, linear, seed 0 & 0.045 [0.039, 0.050] & 0.271 [0.243, 0.292] & 0.472 [0.408, 0.519] \\
+    Human, linear, seed 1 & 0.055 [0.046, 0.062] & 0.337 [0.279, 0.388] & 0.576 [0.490, 0.642] \\
+    Human, linear, seed 2 & 0.048 [0.041, 0.054] & 0.283 [0.249, 0.313] & 0.498 [0.434, 0.557] \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -271,8 +268,9 @@ circular.
     same resampled artists and the same seed on both sides), 95\,\% interval
     from 10\,000 resamples. Holm's correction runs over the 45 rows (15 pairs
     by 3 metrics) and is provisional. Every difference has
-    $p_{\text{Holm}} \leq 0.034$ except \texttt{siamese\_emb} $-$
-    \texttt{mert} in R@10 and nDCG@10, where $p_{\text{Holm}} = 1$.}
+    $p_{\text{Holm}} \leq 0.022$ except genre $-$ \texttt{mert} in R@10 and
+    nDCG@10 (1.000 for every seed) and in MAP for seed 2 (0.124), and human
+    linear $-$ genre for seed 1 in R@10 (0.877) and nDCG@10 (1.000).}
   \label{tab:genre-human-family-a-deltas}
   \footnotesize
   \resizebox{\textwidth}{!}{%
@@ -280,47 +278,51 @@ circular.
     \toprule
     Pair & Seed & R@10 & MAP & nDCG@10 \\
     \midrule
-    Human MLP $-$ \texttt{mert} & 0 & $-0.010$ [$-0.013$, $-0.007$] & $-0.065$ [$-0.096$, $-0.030$] & $-0.107$ [$-0.141$, $-0.074$] \\
-                                & 1 & $-0.015$ [$-0.020$, $-0.011$] & $-0.096$ [$-0.134$, $-0.054$] & $-0.154$ [$-0.201$, $-0.110$] \\
-                                & 2 & $-0.016$ [$-0.021$, $-0.011$] & $-0.110$ [$-0.151$, $-0.068$] & $-0.164$ [$-0.216$, $-0.115$] \\
+    Human MLP $-$ \texttt{mert} & 0 & $-0.021$ [$-0.026$, $-0.015$] & $-0.118$ [$-0.167$, $-0.066$] & $-0.216$ [$-0.269$, $-0.157$] \\
+                                & 1 & $-0.011$ [$-0.015$, $-0.008$] & $-0.073$ [$-0.100$, $-0.043$] & $-0.115$ [$-0.159$, $-0.078$] \\
+                                & 2 & $-0.023$ [$-0.028$, $-0.017$] & $-0.135$ [$-0.181$, $-0.084$] & $-0.232$ [$-0.284$, $-0.175$] \\
     \midrule
-    Genre $-$ \texttt{mert}     & 0 & $-0.001$ [$-0.006$, $0.005$] & $+0.090$ [$0.032$, $0.146$] & $-0.019$ [$-0.070$, $0.032$] \\
-                                & 1 & $+0.000$ [$-0.004$, $0.005$] & $+0.081$ [$0.031$, $0.128$] & $-0.006$ [$-0.045$, $0.034$] \\
-                                & 2 & $-0.001$ [$-0.006$, $0.004$] & $+0.075$ [$0.020$, $0.128$] & $-0.021$ [$-0.070$, $0.029$] \\
+    Genre $-$ \texttt{mert} & 0 & $-0.001$ [$-0.005$, $0.004$] & $+0.084$ [$0.037$, $0.131$] & $-0.016$ [$-0.058$, $0.026$] \\
+                            & 1 & $0.000$ [$-0.005$, $0.005$] & $+0.078$ [$0.025$, $0.128$] & $-0.014$ [$-0.060$, $0.032$] \\
+                            & 2 & $-0.002$ [$-0.008$, $0.004$] & $+0.073$ [$0.014$, $0.132$] & $-0.033$ [$-0.091$, $0.022$] \\
     \midrule
-    Human MLP $-$ genre         & 0 & $-0.009$ [$-0.013$, $-0.006$] & $-0.154$ [$-0.214$, $-0.104$] & $-0.088$ [$-0.126$, $-0.055$] \\
-                                & 1 & $-0.016$ [$-0.019$, $-0.012$] & $-0.177$ [$-0.229$, $-0.133$] & $-0.148$ [$-0.180$, $-0.113$] \\
-                                & 2 & $-0.015$ [$-0.019$, $-0.011$] & $-0.185$ [$-0.252$, $-0.132$] & $-0.144$ [$-0.181$, $-0.106$] \\
+    Human MLP $-$ genre & 0 & $-0.020$ [$-0.025$, $-0.016$] & $-0.202$ [$-0.269$, $-0.151$] & $-0.200$ [$-0.244$, $-0.156$] \\
+                        & 1 & $-0.011$ [$-0.014$, $-0.008$] & $-0.150$ [$-0.206$, $-0.104$] & $-0.102$ [$-0.132$, $-0.073$] \\
+                        & 2 & $-0.021$ [$-0.026$, $-0.016$] & $-0.208$ [$-0.278$, $-0.154$] & $-0.198$ [$-0.240$, $-0.158$] \\
     \midrule
-    Human linear $-$ \texttt{mert} & 0 & $-0.008$ [$-0.011$, $-0.005$] & $-0.058$ [$-0.080$, $-0.033$] & $-0.080$ [$-0.111$, $-0.052$] \\
-                                   & 1 & $-0.010$ [$-0.014$, $-0.007$] & $-0.077$ [$-0.109$, $-0.046$] & $-0.105$ [$-0.141$, $-0.071$] \\
-                                   & 2 & $-0.007$ [$-0.012$, $-0.003$] & $-0.056$ [$-0.089$, $-0.021$] & $-0.074$ [$-0.119$, $-0.037$] \\
+    Human linear $-$ \texttt{mert} & 0 & $-0.014$ [$-0.017$, $-0.009$] & $-0.090$ [$-0.128$, $-0.050$] & $-0.137$ [$-0.170$, $-0.100$] \\
+                                   & 1 & $-0.003$ [$-0.005$, $-0.002$] & $-0.024$ [$-0.041$, $-0.009$] & $-0.032$ [$-0.050$, $-0.015$] \\
+                                   & 2 & $-0.011$ [$-0.015$, $-0.007$] & $-0.078$ [$-0.111$, $-0.044$] & $-0.111$ [$-0.156$, $-0.072$] \\
     \midrule
-    Human linear $-$ genre      & 0 & $-0.008$ [$-0.012$, $-0.004$] & $-0.147$ [$-0.202$, $-0.099$] & $-0.061$ [$-0.100$, $-0.029$] \\
-                                & 1 & $-0.011$ [$-0.014$, $-0.008$] & $-0.158$ [$-0.199$, $-0.120$] & $-0.098$ [$-0.126$, $-0.072$] \\
-                                & 2 & $-0.006$ [$-0.010$, $-0.003$] & $-0.130$ [$-0.188$, $-0.080$] & $-0.054$ [$-0.089$, $-0.019$] \\
+    Human linear $-$ genre & 0 & $-0.013$ [$-0.018$, $-0.009$] & $-0.175$ [$-0.235$, $-0.129$] & $-0.121$ [$-0.165$, $-0.084$] \\
+                           & 1 & $-0.003$ [$-0.008$, $0.001$] & $-0.102$ [$-0.148$, $-0.060$] & $-0.019$ [$-0.059$, $0.017$] \\
+                           & 2 & $-0.009$ [$-0.013$, $-0.005$] & $-0.152$ [$-0.212$, $-0.102$] & $-0.078$ [$-0.114$, $-0.045$] \\
     \bottomrule
   \end{tabular}}
 \end{table}
 
 On genre, the genre head ties with its input in R@10 and nDCG@10 and is ahead
-of it in MAP by $+0.075$ to $+0.090$, significant after Holm for every seed
-(Table \ref{tab:genre-human-family-a-deltas}). MAP scores the whole ranking
-rather than the first ten neighbours, so the head brings same-genre tracks
-forward in the ranking as a whole without improving the nearest ones. Because
-the head was trained on these labels, this is the circular reading: the
+of it in MAP by $+0.073$ to $+0.084$, significant after Holm for seeds 0 and 1
+but not for seed 2 ($p_{\text{Holm}} = 0.124$, Table
+\ref{tab:genre-human-family-a-deltas}). That third verdict is fragile: an
+earlier training of the same seed on a CPU instead of a GPU gave nearly the same
+difference ($+0.075$) with $p_{\text{Holm}} = 0.034$. MAP scores the whole
+ranking rather than the first ten neighbours, so the head brings same-genre
+tracks forward in the ranking as a whole without improving the nearest ones.
+Because the head was trained on these labels, this is the circular reading: the
 expected result of training for genre, not evidence of better similarity. Both
-variants trained on human judgements fall below \texttt{mert} and below
-\texttt{siamese\_emb} on every metric and every seed, and all of these
-differences survive Holm, for instance $-0.107$ to $-0.164$ in nDCG@10 for the
-MLP head against \texttt{mert}. The linear map loses less than the MLP head
-($-0.074$ to $-0.105$ in nDCG@10 against \texttt{mert}), as expected of a head
-that can move MERT less.
+variants trained on human judgements fall below \texttt{mert} on every metric
+and every seed, and all of these differences survive Holm, for instance
+$-0.115$ to $-0.232$ in nDCG@10 for the MLP head. They also fall below
+\texttt{siamese\_emb}, significantly except for the linear map with seed 1,
+which cannot be told apart from it in R@10 and nDCG@10. The linear map loses
+less than the MLP head ($-0.032$ to $-0.137$ in nDCG@10 against
+\texttt{mert}), as expected of a head that can move MERT less.
 
 \paragraph{Reading across the families.} Each training signal helps, at most,
 on its own criterion. The genre head gains on genre (circularly) and is neutral
-on human judgements; the human head gains on human judgements, by a margin this
-corpus cannot certify, and loses on genre. The cross readings are bounded by
+on human judgements; the human head gains on human judgements, by a margin that
+varies between seeds and that this corpus cannot certify, and loses on genre. The cross readings are bounded by
 the change of domain the supervisor warned about
 (Section \ref{sec:human-training-protocol}). The genre head was trained on FMA
 and is evaluated on MagnaTagATune, and its neutral result there does not tell
@@ -335,8 +337,9 @@ trained for genre does not agree better with people. Within SQ5 and on this
 data, the answer to the supervisor's question is therefore that training for
 genre does not improve agreement with human similarity over the MERT input,
 that learning from the human judgements directly gives the highest agreement
-measured in this work, about 4 to 5 points over \texttt{mert}, and that this
-lead is consistent across seeds but not significant after correction.
+measured in this work, about 2 to 4 points over \texttt{mert}, and that this
+lead has the same sign for the three seeds but is not significant after
+correction.
 
 \section{Absolute quality}
 \label{sec:results-absolute}

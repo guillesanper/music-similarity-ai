@@ -98,7 +98,10 @@ would let a clip be trained on and tested on at once. The folds of
 \texttt{musicsim/\allowbreak datasets/\allowbreak mtt\_folds.py} therefore assign whole connected
 components of clips and check a balance criterion fixed in advance, which ten
 folds meet, so the number of folds the supervisor allowed me to lower stayed
-at ten. \texttt{musicsim/\allowbreak training/\allowbreak constraints.py} trains the model of each
+at ten. My first folds left a leak: about 20\,\% of the test clips shared a
+song with training. I joined the clips of each song as well and retrained and
+reran the whole experiment; the figures in this report are the new ones.
+\texttt{musicsim/\allowbreak training/\allowbreak constraints.py} trains the model of each
 fold with the triplet loss on the constraints and a nested selection on an
 inner fold, and \texttt{musicsim/\allowbreak extractors/\allowbreak human\_siamese.py} embeds every
 clip with the model that never saw it, so the agreement evaluator I had

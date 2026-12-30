@@ -438,20 +438,18 @@ human similarity constraints (`human_siamese`), the latter also as a linear
 components of clips (85–87 constraints each), so every constraint is judged by
 a model that saw none of its clips, and model selection is nested on an inner
 fold. On FMA it is a final model trained on the constraints. Seeds 0–2
-everywhere. Runs at commit `835d54a`, clean tree: `e12_genre_vs_human_mtt`
-`20261128-120731_1a12a2b1`, `e12_genre_vs_human_fma` `20261128-120759_76c1a8bf`
-and `e12_overfitting` `20261128-121118_84a228e6`.
+everywhere. Runs at commit `93fea77`, clean tree, each executed twice with
+identical metrics: `e12_genre_vs_human_mtt` `20261228-193457_2dc6dd6a`,
+`e12_genre_vs_human_fma` `20261228-193457_4b045ef3` and `e12_overfitting`
+`20261228-193650_f0cb32da`. `human_siamese` was trained on a CPU (about 4
+minutes per seed and variant); `siamese_emb` uses the GPU checkpoints of
+[e08](#model-comparison).
 
-> **Provisional.** The `human_siamese` figures in this section (both families
-> and the overfitting table) come from folds that kept connected components of
-> clips together, but not songs: 19.6–19.8 % of the test clips shared a song
-> with the training side of their fold, and about 48 % of the constraints had
-> such a clip. The folds now group by song as well (`group_by: song` in
-> `configs/datasets/mtt.yaml`: 210 components, 85–87 constraints per fold),
-> which changes the checkpoint hash of `human_siamese`; these figures are
-> pending a rerun. Artists are not grouped: all 993 constrained clips would form
-> a single component. With songs grouped, 93.7–95.2 % of the test clips still
-> share an artist with training, and every constraint has such a clip.
+The folds also group by song (`group_by: song` in `configs/datasets/mtt.yaml`:
+210 components), so no test clip shares a song with the training side of its
+fold. Artists are not grouped: all 993 constrained clips would form a single
+component. 93.7–95.2 % of the test clips still share an artist with training,
+and every constraint has such a clip.
 
 Family B, share of the 860 constraints satisfied (unweighted, 95 % intervals
 by bootstrap over the 337 triplets, 10 000 resamples). `mert` scores
@@ -459,18 +457,19 @@ by bootstrap over the 337 triplets, 10 000 resamples). `mert` scores
 
 | Representation | Seed 0 | Seed 1 | Seed 2 |
 |---|---|---|---|
-| `human_siamese` (MLP head) | 0.719 [0.684, 0.752] | 0.728 [0.692, 0.761] | 0.727 [0.694, 0.758] |
-| `human_siamese` (linear map) | 0.705 [0.670, 0.739] | 0.697 [0.663, 0.730] | 0.684 [0.649, 0.717] |
-| `siamese_emb` (genre) | 0.676 [0.641, 0.709] | 0.686 [0.652, 0.719] | 0.676 [0.641, 0.708] |
+| `human_siamese` (MLP head) | 0.714 [0.681, 0.745] | 0.702 [0.667, 0.736] | 0.721 [0.686, 0.754] |
+| `human_siamese` (linear map) | 0.709 [0.675, 0.743] | 0.691 [0.656, 0.724] | 0.702 [0.668, 0.735] |
+| `siamese_emb` (genre) | 0.691 [0.657, 0.723] | 0.685 [0.651, 0.718] | 0.666 [0.631, 0.701] |
 
-The MLP head trained on human judgements is ahead of `mert` by +4.0 to +4.9
-points and of `siamese_emb` by +4.2 to +5.1, and every one of those intervals
-excludes zero before correction. **None of the 15 declared differences
-survives Holm**, though: the smallest corrected p is 0.117, and the effect is
-about the ±4 points this corpus can resolve. The genre head ties with `mert`
-(−0.3 to +0.7 points). The MLP head falls inside the 69.5–75.6 % that Wolff et
-al. (2012) report for metrics learned on these constraints, and the linear map
-sits at the edge of that range.
+The MLP head trained on human judgements is ahead of `mert` by +2.3 to +4.2
+points and of `siamese_emb` by +1.7 to +5.5. The sign is the same for the three
+seeds, but only three of those six intervals exclude zero before correction,
+and **none of the 15 declared differences survives Holm**: the smallest
+corrected p is 0.195, and the effect is about the size of the ±4 points this
+corpus can resolve. The genre head ties with `mert` (−1.3 to +1.2 points). The
+MLP head falls inside the 69.5–75.6 % that Wolff et al. (2012) report for
+metrics learned on these constraints, and the linear map sits at the edge of
+that range.
 
 Family A on `fma_test` (dedup, 95 % intervals by bootstrap over artists). This
 family is **circular for `siamese_emb`**, which is trained with the genre
@@ -479,26 +478,24 @@ labels it is scored against. `mert` scores R@10 0.059 [0.050, 0.065], MAP
 
 | Representation | Seed | R@10 | MAP | nDCG@10 |
 |---|---|---|---|---|
-| `siamese_emb` | 0 | 0.058 [0.051, 0.065] | 0.451 [0.387, 0.527] | 0.590 [0.522, 0.656] |
-| | 1 | 0.059 [0.052, 0.065] | 0.442 [0.383, 0.512] | 0.602 [0.532, 0.665] |
-| | 2 | 0.057 [0.051, 0.064] | 0.436 [0.375, 0.513] | 0.588 [0.522, 0.653] |
-| `human_siamese` (MLP) | 0 | 0.049 [0.041, 0.055] | 0.296 [0.263, 0.323] | 0.502 [0.431, 0.560] |
-| | 1 | 0.043 [0.037, 0.048] | 0.265 [0.239, 0.287] | 0.454 [0.394, 0.509] |
-| | 2 | 0.043 [0.036, 0.048] | 0.251 [0.223, 0.273] | 0.444 [0.381, 0.499] |
-| `human_siamese` (linear) | 0 | 0.050 [0.043, 0.057] | 0.303 [0.261, 0.340] | 0.529 [0.454, 0.590] |
-| | 1 | 0.048 [0.041, 0.054] | 0.284 [0.247, 0.321] | 0.504 [0.435, 0.560] |
-| | 2 | 0.051 [0.044, 0.058] | 0.305 [0.265, 0.339] | 0.534 [0.464, 0.597] |
+| `siamese_emb` | 0 | 0.058 [0.051, 0.065] | 0.445 [0.385, 0.516] | 0.592 [0.522, 0.657] |
+| | 1 | 0.058 [0.051, 0.065] | 0.439 [0.378, 0.512] | 0.595 [0.523, 0.663] |
+| | 2 | 0.057 [0.050, 0.064] | 0.434 [0.371, 0.516] | 0.575 [0.510, 0.644] |
+| `human_siamese` (MLP) | 0 | 0.038 [0.033, 0.042] | 0.243 [0.223, 0.262] | 0.393 [0.342, 0.438] |
+| | 1 | 0.047 [0.040, 0.054] | 0.288 [0.251, 0.317] | 0.493 [0.419, 0.556] |
+| | 2 | 0.036 [0.031, 0.041] | 0.226 [0.207, 0.245] | 0.377 [0.326, 0.425] |
+| `human_siamese` (linear) | 0 | 0.045 [0.039, 0.050] | 0.271 [0.243, 0.292] | 0.472 [0.408, 0.519] |
+| | 1 | 0.055 [0.046, 0.062] | 0.337 [0.279, 0.388] | 0.576 [0.490, 0.642] |
+| | 2 | 0.048 [0.041, 0.054] | 0.283 [0.249, 0.313] | 0.498 [0.434, 0.557] |
 
-The paired differences come from `musicsim.evaluation.deltas.paired_deltas` on
-that run's `metrics/per_query.csv`, with 10 000 resamples and Holm over all 45
-rows, computed by hand because the runner did not write them then. The
-configuration now declares the same family under
-`evaluation.retrieval.comparisons`, and
-`musicsim.evaluation.retrieval.retrieval_deltas` applied to that
-`per_query.csv` gives the same table (Holm in `p_holm_family`). `siamese_emb`
-ties with `mert` on R@10 and nDCG@10 and beats it on MAP by +0.075 to +0.090,
-significant for every seed. Both human-trained variants fall below `mert` and
-below `siamese_emb` on every metric and seed, all significant. Each head helps,
+The paired differences are that run's `metrics/retrieval_deltas.csv`, with
+10 000 resamples and Holm over all 45 rows (`p_holm_family`). `siamese_emb`
+ties with `mert` on R@10 and nDCG@10 and is ahead of it on MAP by +0.073 to
++0.084, significant for seeds 0 and 1 but not for seed 2 (corrected p 0.124; an
+earlier CPU training of that seed gave +0.075 and 0.034, so that verdict is
+fragile). Both human-trained variants fall below `mert` on every metric and
+seed, all significant. They also fall below `siamese_emb`, all significant
+except the linear map with seed 1 on R@10 and nDCG@10. Each head helps,
 at most, on the criterion it was trained for. This evaluation cannot separate
 how much of either cross result comes from the training signal and how much
 from the change of corpus (other music, nothing above 8 kHz in MagnaTagATune).
@@ -508,13 +505,13 @@ mean over 10 folds × 3 seeds, with the range over folds:
 
 | Variant | Training | Inner fold | Out of fold | Gap (training − out of fold) |
 |---|---|---|---|---|
-| MLP head | 0.977 [0.910, 1.000] | 0.771 [0.644, 0.862] | 0.724 [0.635, 0.849] | 0.253 [0.061, 0.347] |
-| Linear map | 0.968 [0.818, 1.000] | 0.756 [0.609, 0.816] | 0.695 [0.593, 0.814] | 0.273 [0.094, 0.397] |
+| MLP head | 0.938 [0.792, 1.000] | 0.764 [0.698, 0.826] | 0.712 [0.605, 0.826] | 0.225 [0.036, 0.392] |
+| Linear map | 0.939 [0.722, 1.000] | 0.747 [0.674, 0.826] | 0.701 [0.605, 0.779] | 0.238 [0.052, 0.395] |
 
 Both variants memorise their training constraints, and the agreement on the
 inner validation fold is already at its level after the first epoch. The
-linear map does not avoid overfitting. It is about 3 points below the MLP head
-out of fold, which is within the ±4 points this corpus can resolve. The
+linear map does not avoid overfitting. It is about 1 point below the MLP head
+out of fold, well within the ±4 points this corpus can resolve. The
 validation curves are in `report/figures/generated/validation_curves.pdf`; the
 report discusses the limits of this comparison in its evaluation protocol and
 results chapters.
@@ -611,7 +608,85 @@ Holm over their 18 rows. Both siamese models are heads over cached vectors and
 `cnn` reads spectrograms, so that comparison mixes the training signal with the
 input; `siamese_mel` and `triplet_mel` share `cnn`'s input.
 
-The results on test are pending.
+Results on `fma_test`, runs at commit `93fea77`, clean tree, 10 000 resamples:
+`e08_model_comparison` `20261228-105845_dbbdf7ae` and
+`e08_model_comparison_vs_cnn` `20261228-110206_beb588c6`. Neither run trained
+anything: every checkpoint was read. Dedup variant, mean over seeds 0–2 with
+the standard deviation across seeds (`seed_variability_table`). Every
+trained model's interval for a single seed (bootstrap over artists) is about as
+wide as `mert`'s: R@10 0.059 [0.050, 0.065], MAP 0.361 [0.297, 0.414],
+nDCG@10 0.609 [0.522, 0.674]. Like every trained model, `siamese_emb` is
+scored against the genre labels it was trained on, so this family is circular
+for all of them:
+
+| Representation | R@10 | MAP | nDCG@10 |
+|---|---|---|---|
+| `mert` | 0.0585 | 0.361 | 0.609 |
+| `siamese_emb` | 0.0576 ± 0.0009 | 0.440 ± 0.006 | 0.588 ± 0.011 |
+| `triplet_mel` | 0.0517 ± 0.0013 | 0.378 ± 0.008 | 0.532 ± 0.013 |
+| `siamese_mel` | 0.0517 ± 0.0011 | 0.362 ± 0.010 | 0.535 ± 0.011 |
+| `cnn` | 0.0515 ± 0.0003 | 0.365 ± 0.006 | 0.529 ± 0.005 |
+| `siamese_desc` | 0.0413 ± 0.0005 | 0.297 ± 0.002 | 0.425 ± 0.006 |
+| `acoustic` | 0.0404 | 0.271 | 0.423 |
+| `mfcc` | 0.0350 | 0.240 | 0.364 |
+| `random` | 0.0128 ± 0.0005 | 0.131 ± 0.0004 | 0.125 ± 0.004 |
+
+No model collapsed on `fma_test`. The effective rank is 26.8 at the lowest
+(`cnn`), and the mean cosine is 0.864 at the highest (`siamese_emb`).
+
+Against `mert` (45 rows, Holm in `p_holm_family`), dedup variant:
+
+- **No trained model beats `mert` on R@10 or nDCG@10.**
+- `siamese_emb` ties on R@10 and nDCG@10 and is ahead on MAP by +0.073 to
+  +0.084. That difference survives Holm only for seed 0, though the uncorrected
+  intervals of all three seeds exclude zero.
+  In [e12](#genre-vs-human-judgements) the same differences survive for seeds 0
+  and 1: the uncorrected p-values are identical, but Holm runs over a different
+  family.
+- The three spectrogram models fall behind on R@10 (−0.006 to −0.008) and on
+  nDCG@10 (−0.064 to −0.090), and tie on MAP. 12 of their 18 R@10 and nDCG@10
+  rows survive Holm, all six of `cnn`'s among them.
+- `siamese_desc` falls behind `mert` on all 9 of its rows. It stays close to
+  its own untrained input, `acoustic` (R@10 0.041 against 0.040, MAP 0.297
+  against 0.271), a pair that is not in the family.
+
+With the artist filter, every item of the query's artist is left out of the
+ranking. Under it, `siamese_emb` is ahead of `mert` on all three metrics for
+every seed, all significant after Holm: R@10 +0.010 to +0.015, MAP +0.105 to
++0.112, nDCG@10 +0.060 to +0.075. The spectrogram models then tie with `mert`
+on R@10 and nDCG@10 and gain only on MAP: `triplet_mel` for every seed,
+`siamese_mel` for seed 0. So part of `mert`'s lead in the dedup variant comes
+from retrieving the query's own artist.
+
+Against `cnn`, each seed against the same seed (18 rows, Holm), every
+difference is significant in every variant:
+
+- `siamese_emb` is ahead: R@10 +0.005 to +0.007, MAP +0.069 to +0.080,
+  nDCG@10 +0.051 to +0.062.
+- `siamese_desc` is behind: R@10 −0.010, MAP −0.060 to −0.073, nDCG@10 about
+  −0.10.
+
+Both comparisons mix the training signal with the input (cached vectors
+against spectrograms). On the same input, the three losses give the same R@10
+to within 0.0002, and MAP within 0.016, with `triplet_mel` highest. No family
+tests those pairs.
+
+Overfitting review: no hyperparameter was revisited after test. The same
+scores were computed with each split as its own gallery (raw variant). Recall
+depends on the gallery size, so the comparison is the ratio to `mert` within a
+split:
+
+- **The spectrogram models were already behind `mert` on validation.** Their
+  R@10 ratio is 0.93–0.97 on validation and 0.88–0.89 on test, so the loss on
+  test is not a selection effect.
+- They fit the training split much better than `mert` does: the MAP ratio is
+  1.48–1.92 on training, 1.09–1.21 on validation and 1.00–1.05 on test. That
+  gap is overfitting to the training artists, which early stopping on
+  validation limits but does not remove.
+- `siamese_emb` keeps more of its gain: its MAP ratio is 1.90 on training,
+  1.29 on validation and 1.22 on test.
+- In every training curve, validation R@10 at the last epoch is at most 0.0018
+  below the best epoch.
 
 
 #### The MERT cache is not distributed
@@ -676,7 +751,7 @@ acceptance criterion and adds its draft of the corresponding report section.
 | **S2 Graphs** | MagnaTagATune ground truth and human-triplet evaluation | **done** — download and index of the 25 863 clips, the 860 constraints reproducing Wolff et al. 2012 exactly, agreement evaluator and e04 with `mert`, `mfcc` and `random`; results in [Human triplets on MagnaTagATune](#human-triplets-on-magnatagatune). Tag-based relevance on MTT is still pending |
 | **S2 Graphs** | Classical classification and probing | pending |
 | **S3 Siamese** | Siamese head over MERT trained on genre (`siamese_emb`) and on MagnaTagATune's human judgements (`human_siamese`, out of fold), e12 in both families, overfitting gap and validation curves | **done** — results in [Genre vs. human judgements](#genre-vs-human-judgements) |
-| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **in progress** — done: `siamese_desc`, `siamese_mel`, `triplet_mel`, `cnn`, the e08 configuration, the validation grids of the spectrogram models (seed 42) and seeds 0–2 of the five trained models, on a GPU ([Model comparison](#model-comparison)). Missing: the e08 runs on test |
+| **S3 Siamese** | Siamese over spectrograms and descriptors, triplet and CNN | **done** — `siamese_desc`, `siamese_mel`, `triplet_mel` and `cnn`, the validation grids of the spectrogram models (seed 42), seeds 0–2 of the five trained models on a GPU, and both e08 runs on test; results in [Model comparison](#model-comparison) |
 | **S4 Comparison** | Paired model comparison, export, final writing | pending |
 | **S5 Extension** | Graph neural network for link prediction | deferred until S4 is reproducible |
 
