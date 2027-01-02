@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from musicsim.graphs.base import PADDING, Graph, build_graph
-from musicsim.graphs.knn import KnnGraphBuilder, top_k_by_cosine
+from musicsim.graphs.knn import KnnGraphBuilder, top_k_by_cosine, top_k_by_score
 
 
 def _unit(vectors: list[tuple[float, float]]) -> np.ndarray:
@@ -193,3 +193,55 @@ def test_graph_with_padding_survives_write_and_read(tmp_path: Path) -> None:
     np.testing.assert_allclose(loaded.weights, graph.weights)
     np.testing.assert_array_equal(loaded.ids, graph.ids)
     assert loaded.degree.tolist() == [2, 1, 0]
+
+
+@pytest.mark.parametrize("exclude_self", [True, False])
+@pytest.mark.parametrize("with_ties", [False, True])
+def test_top_k_by_score_with_cosine_matches_top_k_by_cosine(
+    rng: np.random.Generator, exclude_self: bool, with_ties: bool
+) -> None:
+    X = rng.normal(size=(60, 5)).astype(np.float32)
+    if with_ties:
+        X = X[rng.integers(0, 6, size=60)]  # many identical rows, ties at the k-th place
+    X /= np.linalg.norm(X, axis=1, keepdims=True)
+
+    neighbors, weights = top_k_by_score(
+        lambda rows: X[rows] @ X.T, 60, 7, exclude_self=exclude_self, block_rows=11
+    )
+    expected_neighbors, expected_weights = top_k_by_cosine(
+        X, 7, exclude_self=exclude_self, block_rows=11
+    )
+
+    np.testing.assert_array_equal(neighbors, expected_neighbors)
+    np.testing.assert_allclose(weights, expected_weights, atol=1e-6)
+    assert neighbors.dtype == np.int32
+    assert weights.dtype == np.float64
+
+
+def test_top_k_by_score_keeps_the_scores_and_does_not_modify_them() -> None:
+    # Integer scores far outside [-1, 1], served from one stored matrix.
+    scores = np.array([[50, 10, 30], [10, 50, 20], [30, 20, 50]])
+    original = scores.copy()
+
+    neighbors, weights = top_k_by_score(lambda rows: scores[rows], 3, 2)
+
+    np.testing.assert_array_equal(neighbors, [[2, 1], [2, 0], [0, 1]])
+    np.testing.assert_array_equal(weights, [[30.0, 10.0], [20.0, 10.0], [30.0, 20.0]])
+    np.testing.assert_array_equal(scores, original)
+
+
+@pytest.mark.parametrize(
+    ("scores", "k", "block_rows", "message"),
+    [
+        (np.zeros((3, 3)), 3, 512, r"\[1, 2\]"),
+        (np.zeros((3, 3)), 0, 512, r"\[1, 2\]"),
+        (np.zeros((3, 3)), 1, 0, "block_rows"),
+        (np.zeros((3, 2)), 1, 512, r"shape \(3, 2\); expected \(3, 3\)"),
+        (np.full((3, 3), np.nan), 1, 512, "finite"),
+    ],
+)
+def test_top_k_by_score_rejects_bad_input(
+    scores: np.ndarray, k: int, block_rows: int, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        top_k_by_score(lambda rows: scores, 3, k, block_rows=block_rows)

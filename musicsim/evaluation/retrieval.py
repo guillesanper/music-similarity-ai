@@ -28,6 +28,14 @@ MAP needs the whole ranking, see below). A candidate is relevant when it
 shares its ``genre_top`` with the query (:mod:`musicsim.relevance.label_match`,
 the family-A proxy of C.10bis).
 
+Cosine is the default, not a requirement: ``score_block`` replaces it with any
+other score, and everything below (exclusion, metrics) is unchanged. A ranking
+with a main score and a tie-breaker is built with :func:`lexicographic_scores`.
+It compares ranks instead of adding a multiple of one score to the other, which
+would only be right for a known range of values.
+:mod:`musicsim.evaluation.graph_retrieval` keeps its own rule: its main order is
+the sparse neighbour slots of a graph, its tie-breaker always a cosine.
+
 Variants (which candidates are removed from *both* the ranking and the
 relevant set, alongside the query itself):
 
@@ -87,7 +95,7 @@ written with the wrong correction.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -98,6 +106,7 @@ from musicsim.evaluation.base import Evaluator
 from musicsim.evaluation.bootstrap import holm_correction
 from musicsim.evaluation.deltas import paired_deltas
 from musicsim.galleries import GALLERIES, gallery_mask
+from musicsim.graphs.knn import checked_scores
 from musicsim.registry import register_evaluator
 from musicsim.representations import (
     RepresentationSpec,
@@ -113,6 +122,7 @@ __all__ = [
     "RetrievalEvaluator",
     "compute_per_query_metrics",
     "gallery_mask",
+    "lexicographic_scores",
     "metrics_from_order",
     "parse_comparisons",
     "query_rows",
@@ -146,6 +156,7 @@ def compute_per_query_metrics(
     ks: Sequence[int],
     *,
     block_rows: int = _DEFAULT_BLOCK_ROWS,
+    score_block: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> pd.DataFrame:
     """Long-format per-query metrics: columns ``item_id, metric, k, value``.
 
@@ -155,6 +166,11 @@ def compute_per_query_metrics(
     as queries. ``MAP`` is reported once per query with ``k=0`` (a sentinel
     for "the full ranking", since it is not tied to a cutoff); ``P``, ``R``
     and ``nDCG`` are reported once per ``(query, k)`` pair.
+
+    ``score_block(block)``, if given, returns the ``(len(block), N)`` finite
+    scores that rank the gallery for the queries in ``block`` (row positions),
+    higher meaning more similar; ``X`` then only sets ``N``. Without it the
+    score is the cosine similarity.
     """
     ks = sorted({int(k) for k in ks})
     n = X.shape[0]
@@ -166,13 +182,43 @@ def compute_per_query_metrics(
     blocks: list[pd.DataFrame] = []
     for start in range(0, len(rows), block_rows):
         block = rows[start : start + block_rows]
-        S = X[block] @ X.T
+        if score_block is None:
+            S = X[block] @ X.T
+        else:
+            S = checked_scores(score_block(block), (len(block), n))
         same_group = group[block][:, None] == group[None, :]
         S = np.where(same_group, -np.inf, S)
         order = np.argsort(-S, axis=1, kind="stable")
         blocks.append(metrics_from_order(order, block, ids, group, genre, ks))
 
     return pd.concat(blocks, ignore_index=True)
+
+
+def lexicographic_scores(primary: np.ndarray, secondary: np.ndarray) -> np.ndarray:
+    """Scores ordering each row by ``primary``, then ``secondary``, both descending.
+
+    Both are ``(rows, N)``. The result, of the same shape, holds the ranks
+    ``N`` (first) to ``1`` (last) of each row as float64, so no two items tie;
+    items equal in both scores keep their column order, the lower one first.
+    ``-inf`` is allowed and sorts last; NaN has no order and is rejected.
+    """
+    primary = np.asarray(primary, dtype=np.float64)
+    secondary = np.asarray(secondary, dtype=np.float64)
+    if primary.ndim != 2 or primary.shape != secondary.shape:
+        raise ValueError(
+            f"primary has shape {primary.shape} and secondary {secondary.shape}; "
+            "expected two (rows, N) arrays of the same shape"
+        )
+    for name, scores in (("primary", primary), ("secondary", secondary)):
+        if np.isnan(scores).any():
+            raise ValueError(f"{name} holds NaN; expected comparable scores")
+
+    # lexsort is stable and reads its last key first.
+    order = np.lexsort((-secondary, -primary), axis=-1)
+    n = primary.shape[1]
+    ranks = np.empty_like(primary)
+    np.put_along_axis(ranks, order, np.arange(n, 0, -1, dtype=np.float64)[None, :], axis=1)
+    return ranks
 
 
 def metrics_from_order(
@@ -425,12 +471,17 @@ def _summarize(per_query, index_common, config, bootstrap_ci, seeding) -> pd.Dat
         stream = ("retrieval", representation, gallery_name, variant, queries_mode, metric, k)
 
         by_query = bootstrap_ci(
-            values, n_resamples=n_resamples, confidence=confidence,
+            values,
+            n_resamples=n_resamples,
+            confidence=confidence,
             seed=seeding.derive_seed(seed, *stream, "query"),
         )
         by_artist = bootstrap_ci(
-            values, n_resamples=n_resamples, confidence=confidence,
-            seed=seeding.derive_seed(seed, *stream, "artist"), groups=artists,
+            values,
+            n_resamples=n_resamples,
+            confidence=confidence,
+            seed=seeding.derive_seed(seed, *stream, "artist"),
+            groups=artists,
         )
         records.append(
             {
